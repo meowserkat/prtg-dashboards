@@ -1,0 +1,8 @@
+node_modules/
+/dist/
+/out/
+/server/dist/
+/server/*.syso
+__pycache__/
+*.log
+prtg-check-report.txt
