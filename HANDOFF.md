@@ -7,10 +7,10 @@ Written 2026-12-26 for version 0.0.25. [README.md](README.md) covers building an
 
 ## Current status
 
-- **0.0.25 is the current version**, on the branch `prtg-dashboards-handoff`. `main` has 0.0.24 (commit `623e99a`).
-- 0.0.24 was installed over 0.0.22 on a real Windows computer with a live PRTG server, and works as expected.
+- **0.0.25 is the current version**, and is on `main` (merge commit `b842756`).
+- 0.0.24 and then 0.0.25 were installed on a real Windows computer with a live PRTG server, and work as expected.
 - 0.0.25 was built and tested on Windows: all 174 browser checks pass, and every Go test except `TestClaimFolder`, which sets a folder's owner and was refused without administrator rights. It has not been run as administrator.
-- **Not confirmed:** installing 0.0.25, the Wine installer checks on it, and building it on Linux after the build scripts changed.
+- **Not confirmed:** the Wine installer checks on 0.0.25, building it on Linux after the build scripts changed, and installing on a computer in a domain with a "Log on as a service" policy.
 - There is no GitHub Actions workflow and no GitHub release for this project. Installers are built with `build.sh` and are not in the repository.
 - **The data here is made up.** `server/seed.json` holds invented sites and sensors. It fills the first dashboard of a new install only, so installing over an existing version keeps that computer's own settings.
 
@@ -52,10 +52,10 @@ Written 2026-12-26 for version 0.0.25. [README.md](README.md) covers building an
 
 ## Next steps
 
-1. Install 0.0.25, and give screens and bookmarks that use the bare address the dashboard's full address.
+1. Give screens and bookmarks that use the bare address the dashboard's full address.
 2. Make a new PRTG API key for the app if it still uses the old page's key, then revoke the old key once that page is retired.
 3. Correct the four entries whose sensor IDs PRTG could not find. They are on the Sensors page.
 4. Merge locations that are listed twice under different spellings. On the Locations page, rename one to the exact name of the other, and the app joins them.
 5. Decide whether this repository should stay public.
-6. Bring the 0.0.25 changes into the private copy, so both stay the same.
+6. Bring the 0.0.25 changes into the private copy before building from it again, or the next installer brings back the old bare address.
 7. Decide whether each new version should be pushed here. The app is developed in a private copy with real names, so every push needs the made-up sample data and a check for private details first.
