@@ -2,6 +2,12 @@
 
 Each change gets the next 0.0.x number. Versions 0.0.1 to 0.0.7 were numbered afterwards; versioned source copies start at 0.0.8. Versions up to 0.0.10 are design mockups.
 
+## 0.0.25 (2026-12-26)
+
+- The bare address, without a dashboard's name, shows a plain page instead of the first dashboard. The page doesn't name the app or list any dashboards, so screens and bookmarks that use the bare address need the dashboard's full address, such as /dashboard1.html
+- A request for readings without a dashboard's name is refused, where it used to return the first dashboard
+- The installer can be built on Windows too
+
 ## 0.0.24 (2026-12-25)
 
 - The Microwave Links and Network Map admin pages have zoom in, zoom out and reset buttons, zoom with the mouse wheel, and pan by dragging the background

@@ -134,9 +134,6 @@ func (a *App) Handler() http.Handler {
 
 func (a *App) find(name string) (Dashboard, error) {
 	l := a.store.Get().Dashboards
-	if name == "" {
-		return l[0], nil
-	}
 	i := slices.IndexFunc(l, func(d Dashboard) bool { return d.Page == name })
 	if i < 0 {
 		return Dashboard{}, problem{code: 404, text: "There is no dashboard at this address."}

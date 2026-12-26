@@ -4,7 +4,7 @@ import { Checkbox } from "@/components/base/checkbox/checkbox";
 import { toast } from "@/components/base/toast/toast";
 import { FilePick, Head, Pick } from "./Admin";
 import { nextPage, pageProblem, useStore, type Dash } from "./store";
-import { fileName, fromFile, toFile, type Loaded } from "./transfer";
+import { fileName, fromFile, toFile, type Loaded } from "./transferFile";
 
 const count = (n: number) => `${n} sensor${n === 1 ? "" : "s"}`;
 const box = "m-0 list-none p-0 max-w-2xl";

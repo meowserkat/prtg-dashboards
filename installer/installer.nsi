@@ -1,7 +1,12 @@
 ; Builds the PRTG Dashboards installer. build.sh passes VERSION, EXE, NOTICES and OUT.
 ; Unattended: installer.exe /S /PORT=8443
 Unicode true
-Target amd64-unicode
+; NSIS for Windows only makes 32-bit installers. The program inside is 64-bit either way.
+!if /FileExists "${NSISDIR}/Stubs/zlib-amd64-unicode"
+  Target amd64-unicode
+!else
+  Target x86-unicode
+!endif
 !include MUI2.nsh
 !include nsDialogs.nsh
 !include LogicLib.nsh

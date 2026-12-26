@@ -6,12 +6,13 @@ A Windows service that reads a PRTG server's API and shows it as live dashboards
 - Tiles can be arranged and resized per dashboard, and sections, microwave links and network links are edited on the admin page
 - Dashboards can be exported to a file and imported again
 - One password-protected `/admin` page for everything; the dashboards themselves are open to the network
+- The bare address shows a plain page with no links, so a dashboard only opens at its own address
 - HTTPS only, on a port chosen at install, with a self-signed certificate that renews itself (47 days) or your own
 - The PRTG API key is stored encrypted on the server and never reaches a browser
 
 ## Build
 
-Needs Node, Go and NSIS (`makensis`). On Linux:
+Needs Node, Go and NSIS (`makensis`). On Linux, or in Git Bash on Windows:
 
 ```sh
 npm ci

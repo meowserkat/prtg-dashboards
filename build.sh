@@ -5,6 +5,7 @@ set -e
 cd "$(dirname "$0")"
 out=${1:-out}
 mkdir -p "$out"; out=$(cd "$out" && pwd)
+if command -v cygpath >/dev/null; then out=$(cygpath -m "$out"); fi # Git Bash on Windows
 v=$(node -p 'require("./package.json").version')
 npx tsc --noEmit
 npx vite build --logLevel warn
@@ -16,5 +17,6 @@ GOOS=windows go vet ./...
 GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=$v" -o "$out/prtg-dashboards.exe" .
 rm rsrc_windows_amd64.syso "$out/rsrc_windows_amd64.syso"
 cd ../installer
-makensis -V2 -DVERSION="$v" -DEXE="$out/prtg-dashboards.exe" -DNOTICES="$out/licenses.txt" -DOUT="$out/PRTG-Dashboards-Setup-$v.exe" installer.nsi
+to=$out/; if command -v cygpath >/dev/null; then to=$(cygpath -w "$out")\\; fi # NSIS on Windows needs backslashes
+makensis -V2 -DVERSION="$v" -DEXE="${to}prtg-dashboards.exe" -DNOTICES="${to}licenses.txt" -DOUT="${to}PRTG-Dashboards-Setup-$v.exe" installer.nsi
 ls -l "$out"

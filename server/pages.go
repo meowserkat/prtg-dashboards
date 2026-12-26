@@ -16,6 +16,12 @@ import (
 //go:embed all:dist
 var dist embed.FS
 
+// The bare address shows this instead of a dashboard. It stands on its own, so it
+// doesn't tell visitors what runs here, which version, or where the dashboards are.
+//
+//go:embed blank.html
+var blankHTML []byte
+
 type asset struct {
 	kind        string
 	plain, zip  []byte
@@ -66,7 +72,9 @@ func (a *App) pages() http.HandlerFunc {
 		}
 		name, code := strings.TrimPrefix(r.URL.Path, "/"), http.StatusOK
 		f, ok := files[name]
-		if !ok || name == "index.html" {
+		if name == "" {
+			f = asset{kind: "text/html; charset=utf-8", plain: blankHTML}
+		} else if !ok || name == "index.html" {
 			if strings.HasPrefix(name, "assets/") {
 				http.NotFound(w, r)
 				return

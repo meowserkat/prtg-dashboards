@@ -282,7 +282,7 @@ func TestWholeFlow(t *testing.T) {
 	// Losing PRTG keeps the last readings and says so.
 	f.broken.Store(true)
 	a.live.check(context.Background())
-	_, m = c.call("GET", "/api/board", nil)
+	_, m = c.call("GET", "/api/board?page=dashboard1", nil)
 	want(t, "problem shown", m["connected"], false)
 	want(t, "readings kept", len(m["readings"].(map[string]any)) > 30, true)
 	f.broken.Store(false)
@@ -290,7 +290,7 @@ func TestWholeFlow(t *testing.T) {
 	// A status change is timed from when it was seen.
 	f.status[50032] = 10
 	a.live.check(context.Background())
-	_, m = c.call("GET", "/api/board", nil)
+	_, m = c.call("GET", "/api/board?page=dashboard1", nil)
 	if s, _ := m["readings"].(map[string]any)["50032"].(map[string]any)["since"].(float64); time.Now().Unix()-int64(s) > 5 {
 		t.Fatal("change not timed")
 	}
@@ -303,7 +303,7 @@ func TestWholeFlow(t *testing.T) {
 		}
 	}
 	for range 3 {
-		code, m = c.call("GET", fmt.Sprintf("/api/history?id=%d", ids[0]), nil)
+		code, m = c.call("GET", fmt.Sprintf("/api/history?page=dashboard1&id=%d", ids[0]), nil)
 		want(t, "history", code, 200)
 	}
 	ch := m["channels"].([]any)
@@ -311,11 +311,11 @@ func TestWholeFlow(t *testing.T) {
 	want(t, "points", len(ch[0].(map[string]any)["points"].([]any)), 48)
 	last := 0
 	for _, id := range ids[1:8] {
-		last, _ = c.call("GET", fmt.Sprintf("/api/history?id=%d", id), nil)
+		last, _ = c.call("GET", fmt.Sprintf("/api/history?page=dashboard1&id=%d", id), nil)
 	}
 	want(t, "over the limit", last, 503)
 	want(t, "requests to PRTG", f.hist.Load(), 5)
-	code, _ = c.call("GET", "/api/history?id=20001", nil)
+	code, _ = c.call("GET", "/api/history?page=dashboard1&id=20001", nil)
 	want(t, "unlisted sensor", code, 404)
 
 	// Dashboards.
@@ -526,6 +526,33 @@ func pemKey(k any) []byte {
 }
 func logNothing() *log.Logger { return log.New(io.Discard, "", 0) }
 
+// The bare address must not lead to a dashboard, or say what runs here.
+func TestBareAddressTellsNothing(t *testing.T) {
+	st, err := openStore(t.TempDir(), 443)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := &App{store: st}
+	h := a.Handler()
+	get := func(p string) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest("GET", p, nil))
+		return w
+	}
+	w := get("/")
+	want(t, "bare address", w.Code, 200)
+	d := st.Get().Dashboards[0]
+	for _, s := range []string{"PRTG", d.Title, d.Page, "admin", "<script", "href=\"/"} {
+		if strings.Contains(w.Body.String(), s) {
+			t.Fatalf("the bare address shows %q", s)
+		}
+	}
+	for _, p := range []string{"/api/board", "/api/board?page=", "/api/history?id=" + strconv.Itoa(d.Items[0].ID), "/.html", "/index.html"} {
+		want(t, p, get(p).Code, 404)
+	}
+	want(t, "a dashboard's own address", get("/"+d.Page+".html").Code, 200)
+}
+
 func TestOpenInPRTGNeedsSignIn(t *testing.T) {
 	a, c, _ := startApp(t)
 	a.store.Change(func(x *Config) error { x.PRTG.Host = "prtg.test"; return nil })
@@ -542,7 +569,7 @@ func TestOpenInPRTGNeedsSignIn(t *testing.T) {
 	w := ask(nil)
 	want(t, "viewer", w.Code, 403)
 	want(t, "address kept from viewer", strings.Contains(fmt.Sprint(w.Header(), w.Body), "prtg.test"), false)
-	_, m := c.call("GET", "/api/board", nil)
+	_, m := c.call("GET", "/api/board?page=dashboard1", nil)
 	want(t, "no button for viewers", m["canOpen"], false)
 	s := httptest.NewRecorder()
 	a.start(s)
