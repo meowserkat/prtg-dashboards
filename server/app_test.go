@@ -14,6 +14,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"encoding/pem"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -386,11 +387,13 @@ func TestOldPRTGWithKeyInAddress(t *testing.T) {
 	f := &fakePRTG{queryOnly: true}
 	s, conn := fake(t, f)
 	conn.Pin = pinOf(s)
-	p := newPRTG(conn, testKey)
-	if _, err := p.Sensors(context.Background()); err != nil {
+	_, err := newPRTG(conn, testKey).Sensors(context.Background())
+	want(t, "refused", errors.Is(err, errRefused), true)
+	want(t, "key not put in the address unasked", f.keyInURL.Load(), 0)
+	conn.InURL = true
+	if _, err := newPRTG(conn, testKey).Sensors(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	want(t, "remembered", p.inQuery.Load(), true)
 }
 
 func TestRedirectIsNotFollowed(t *testing.T) {
@@ -522,3 +525,115 @@ func pemKey(k any) []byte {
 	return pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der})
 }
 func logNothing() *log.Logger { return log.New(io.Discard, "", 0) }
+
+func TestOpenInPRTGNeedsSignIn(t *testing.T) {
+	a, c, _ := startApp(t)
+	a.store.Change(func(x *Config) error { x.PRTG.Host = "prtg.test"; return nil })
+	d := a.store.Get().Dashboards[0]
+	ask := func(k *http.Cookie) *httptest.ResponseRecorder {
+		r := httptest.NewRequest("GET", fmt.Sprintf("/api/open?page=%s&id=%d", d.Page, d.Items[0].ID), nil)
+		if k != nil {
+			r.AddCookie(k)
+		}
+		w := httptest.NewRecorder()
+		a.Handler().ServeHTTP(w, r)
+		return w
+	}
+	w := ask(nil)
+	want(t, "viewer", w.Code, 403)
+	want(t, "address kept from viewer", strings.Contains(fmt.Sprint(w.Header(), w.Body), "prtg.test"), false)
+	_, m := c.call("GET", "/api/board", nil)
+	want(t, "no button for viewers", m["canOpen"], false)
+	s := httptest.NewRecorder()
+	a.start(s)
+	w = ask(s.Result().Cookies()[0])
+	want(t, "admin", w.Code, 302)
+	want(t, "goes to PRTG", strings.Contains(w.Header().Get("Location"), "prtg.test"), true)
+}
+
+func TestOnlyOwnRootIsTrusted(t *testing.T) {
+	a, _, _ := startApp(t)
+	good := a.store.Get().Certs
+	want(t, "own", ownRoot(good), true)
+	bad := func(what string, f func(*x509.Certificate)) {
+		r, _ := parse(good.RootPEM)
+		k, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+		r.PublicKey = k.Public()
+		f(r)
+		der, err := x509.CreateCertificate(rand.Reader, r, r, k.Public(), k)
+		if err != nil {
+			t.Fatal(err)
+		}
+		sealed, _ := sealKey(k)
+		want(t, what, ownRoot(Certs{RootPEM: pemCert(der), RootKey: sealed}), what == "same limits")
+	}
+	bad("same limits", func(*x509.Certificate) {})
+	bad("other names", func(r *x509.Certificate) { r.PermittedDNSDomains = append(r.PermittedDNSDomains, "bank.example") })
+	bad("a whole domain", func(r *x509.Certificate) { r.PermittedDNSDomains = []string{"com"} })
+	bad("no name limit", func(r *x509.Certificate) { r.PermittedDNSDomains = nil })
+	bad("no address limit", func(r *x509.Certificate) { r.PermittedIPRanges = nil })
+	bad("a whole network", func(r *x509.Certificate) {
+		_, n, _ := net.ParseCIDR("0.0.0.0/0")
+		r.PermittedIPRanges = []*net.IPNet{n}
+	})
+	other := good
+	other.RootKey = good.LeafKey
+	want(t, "key of another certificate", ownRoot(other), false)
+}
+
+func TestReportGoesWhereItCan(t *testing.T) {
+	d := t.TempDir()
+	want(t, "second folder", saveReport([]string{filepath.Join(d, "missing"), d}, "r.txt", "x"), filepath.Join(d, "r.txt"))
+	want(t, "nowhere", saveReport([]string{filepath.Join(d, "missing")}, "r.txt", "x"), "")
+}
+
+func TestTiles(t *testing.T) {
+	try := func(key string, at [4]int) error {
+		d, err := starting()
+		if err != nil {
+			t.Fatal(err)
+		}
+		d.Tiles = map[string][4]int{key: at}
+		return checkDashboards([]Dashboard{d})
+	}
+	if err := try("wan", [4]int{0, 35, 12, 30}); err != nil {
+		t.Error(err)
+	}
+	for name, err := range map[string]error{
+		"a tile past the right edge": try("wan", [4]int{40, 0, 12, 30}),
+		"a tile above the top":       try("wan", [4]int{0, -1, 12, 30}),
+		"a tile without a width":     try("wan", [4]int{0, 0, 0, 30}),
+		"a name with a space":        try("w n", [4]int{0, 0, 12, 30}),
+	} {
+		if err == nil {
+			t.Errorf("%s was accepted", name)
+		}
+	}
+}
+
+func TestOwnSections(t *testing.T) {
+	try := func(section string, own ...Section) error {
+		d, err := starting()
+		if err != nil {
+			t.Fatal(err)
+		}
+		d.Sections = own
+		d.Items = []Item{{UID: "a", Section: section, Place: "Place", Label: "Name", ID: 1}}
+		return checkDashboards([]Dashboard{d})
+	}
+	cams := Section{Key: "xcams", Label: "Cameras", Layout: "list"}
+	if err := try("xcams", cams); err != nil {
+		t.Error(err)
+	}
+	for name, err := range map[string]error{
+		"a sensor in no section": try("xcams"),
+		"the same section twice": try("ups", cams, cams),
+		"no name":                try("ups", Section{Key: "x1", Label: " "}),
+		"an unknown highlight":   try("ups", Section{Key: "x1", Label: "A", Quiet: []string{"ack"}}),
+		"an unknown layout":      try("ups", Section{Key: "x1", Label: "A", Layout: "pie"}),
+	} {
+		if err == nil {
+			t.Errorf("%s was accepted", name)
+		}
+	}
+}

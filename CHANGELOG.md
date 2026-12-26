@@ -2,6 +2,78 @@
 
 Each change gets the next 0.0.x number. Versions 0.0.1 to 0.0.7 were numbered afterwards; versioned source copies start at 0.0.8. Versions up to 0.0.10 are design mockups.
 
+## 0.0.24 (2026-12-25)
+
+- The Microwave Links and Network Map admin pages have zoom in, zoom out and reset buttons, zoom with the mouse wheel, and pan by dragging the background
+- The size of the map's tile on the dashboard can be changed on those pages by dragging its edges or corner, and it is the same size setting as on Tile Layout
+
+## 0.0.23 (2026-12-25)
+
+- The SCADA tile no longer lists sensors under its squares; the marked squares and the highlight show which ones need a look
+- Internet Circuits, Microwave Links and Network Map have the highlight switches for Down, Warning, Unusual and Paused on their own pages, as well as under Sections
+
+## 0.0.22 (2026-12-25)
+
+- New Tile Layout page for each dashboard: a preview of the dashboard where tiles are dragged to any place and resized, with the other tiles making room
+- On that page, Trim empty space makes every section only as tall as its content, Undo takes back a change, and Arrange automatically returns to the standard arrangement
+- Rows that said only Unusual, Warning or Down now show the current reading next to it, such as Unusual 56 ms
+- The arrangement is part of a dashboard's export file and of a copied dashboard
+
+## 0.0.21 (2026-12-25)
+
+- A section's tile is highlighted when one of its sensors is down, in warning, unusual or paused, and each of the four can be turned off per section
+- The Servers page is gone: servers are renamed in the settings of the Domain Controllers and DNS Resolution sections
+- Locations and Internet Circuits: the rows sit close together, and a long speed no longer wraps onto a second line
+- The two sensor count tiles have more room: a slimmer gauge, and the counts in two columns
+- Every row is only as tall as its content, so the lower tiles have no empty strip at the bottom
+
+## 0.0.20 (2026-12-24)
+
+- The problems tile and the sensor count tiles have the same size on every dashboard, whatever else is on it
+- A sensor can be added or saved without a location
+- The points of the Microwave Links and Network Map can be dragged into place on their admin pages, and arranged automatically again
+- On a dashboard both maps zoom with the mouse wheel, pan by dragging, and have a home button that resets the view
+- The clock shows seconds
+
+## 0.0.19 (2026-12-24)
+
+- Sections page in each dashboard's menu: add sections of your own with squares or a list, rename any section, and remove or bring back the built-in ones
+- Tile names start with capital letters
+- The Locations tile shows how many sensors are down at a location instead of the name of one of them
+
+## 0.0.18 (2026-12-24)
+
+- Microwave Links, Internet Circuits and Servers are pages of their own in each dashboard's menu, no longer a dropdown under Locations
+- Circuit and server sensors can be added from their own pages
+- Network links: each side has a location that narrows its list of points, and with no location chosen every point is listed
+- Network links: the microwave radios can be picked as points too
+
+## 0.0.17 (2026-12-24)
+
+- New Network Map section: link any two points of your network, and the dashboard draws them on a map of their own, apart from the microwave links
+- Network Map page in each dashboard's settings, where a point can be picked from the dashboard's sensors or typed in, and renamed on all its links at once
+- The dashboard fits a wide browser window without scrolling: the top row uses the height that is left
+- The sensors down tile has a smaller title and closer rows, and lists every problem with scrolling inside the tile
+
+## 0.0.16 (2026-12-24)
+
+- Fixed: opening the admin page at the end of the installation, or from the Start menu, went to port 443 instead of the port you chose
+
+## 0.0.15 (2026-12-24)
+
+- Export and Import in the admin menu: save one, several or all dashboards to a file, and load them here or on another computer
+- The file never has the PRTG address, API key, passwords or certificates in it
+- An import shows what is in the file first, adds dashboards as new, and only replaces one you pick
+
+## 0.0.14 (2026-12-24)
+
+- The service uses a built-in Windows account that a domain policy can't block, so it starts on computers where the policy limits "Log on as a service"
+- If the service can't start, the installer says why: a security policy, security software, or the last line of its log
+- The installer refuses a settings folder that an administrator didn't make, and Windows only trusts a certificate made for this computer
+- "Open in PRTG" is only for people signed in as admin, so viewers can't learn the PRTG address
+- The PRTG API key is never put in a web address unless you turn that on for an older PRTG version
+- "Check PRTG connection" saves its report on the desktop
+
 ## 0.0.13 (2026-12-24)
 
 - Windows installer: choose the port, and the app runs as a service that starts with the computer

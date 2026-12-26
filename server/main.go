@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"time"
 )
 
@@ -77,7 +78,8 @@ func main() {
 		err = manage(os.Args[1], *dir, *port)
 	}
 	if err != nil {
-		fmt.Println(err)
+		// The installer shows this text, and garbles curly quotes.
+		fmt.Println(strings.NewReplacer("’", "'", "“", `"`, "”", `"`).Replace(err.Error()))
 		os.Exit(1)
 	}
 }

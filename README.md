@@ -3,6 +3,8 @@
 A Windows service that reads a PRTG server's API and shows it as live dashboards in the browser. It runs on its own computer, not on the PRTG server.
 
 - Several dashboards from one PRTG server (`/dashboard1.html`, `/dashboard2.html`, ...), each with its own title, sensors, alerts and layout
+- Tiles can be arranged and resized per dashboard, and sections, microwave links and network links are edited on the admin page
+- Dashboards can be exported to a file and imported again
 - One password-protected `/admin` page for everything; the dashboards themselves are open to the network
 - HTTPS only, on a port chosen at install, with a self-signed certificate that renews itself (47 days) or your own
 - The PRTG API key is stored encrypted on the server and never reaches a browser

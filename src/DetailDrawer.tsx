@@ -5,10 +5,10 @@ import { EvilAreaChart } from "@/registry/charts/recharts-area-chart";
 import { StatusText } from "./status";
 import { Select, SelectItem } from "@/components/base/select/select";
 import { useHistory } from "./history";
-import { SECTIONS, ago, useStore, type Item } from "./store";
+import { ago, placeText, sectionName, useStore, type Item } from "./store";
 
 export function DetailDrawer({ item, onClose }: { item: Item | null; onClose: () => void }) {
-  const { items, read, types, settings } = useStore();
+  const { items, read, types, settings, canOpen } = useStore();
   const [cur, setCur] = useState<Item | null>(item);
   useEffect(() => { if (item) setCur(item); }, [item]);
   const past = useHistory(item && cur ? cur : undefined);
@@ -17,11 +17,11 @@ export function DetailDrawer({ item, onClose }: { item: Item | null; onClose: ()
   const r = read(cur);
   const line = past.list.find((s) => s.name === channel) ?? past.list[0];
   const label = line ? line.name + (line.unit ? `, ${line.unit}` : "") : "";
-  const peers = items.filter((i) => i.section === cur.section && i.place === cur.place);
+  const peers = items.filter((i) => cur.place && i.section === cur.section && i.place === cur.place);
   const facts: [string, string][] = [["Last value", r.value], ...(cur.type === "dns" ? [["DNS name", cur.host || "Not set"], ["Resolving", r.status === "up" ? "Yes" : "No"]] as [string, string][] : []), ["Message", r.msg], ...(r.status !== "up" && r.min !== null ? [["In this state for", ago(r.min)]] as [string, string][] : []), ["Type", types.find((t) => t.key === cur.type)?.label ?? cur.type], ["Sensor ID", String(cur.id)]];
   return (
     <Drawer isOpen={!!item} onOpenChange={(o: boolean) => !o && onClose()} size="md" placement="end">
-      <DrawerHeader title={cur.label} description={`${cur.place} · ${SECTIONS[cur.section].label}`} />
+      <DrawerHeader title={cur.label} description={[placeText(cur), sectionName(settings, cur.section)].filter(Boolean).join(" · ")} />
       <DrawerBody>
         <div className="flex flex-col gap-5 text-text-primary">
           <StatusText status={r.status} />
@@ -40,7 +40,7 @@ export function DetailDrawer({ item, onClose }: { item: Item | null; onClose: ()
           </div>
           {peers.length > 1 && (
             <div>
-              <h3 className="m-0 mb-1 text-body-semibold">Everything at {cur.place}</h3>
+              <h3 className="m-0 mb-1 text-body-semibold">Everything at {placeText(cur)}</h3>
               <ul className="m-0 list-none p-0">
                 {peers.map((p) => (
                   <li key={p.uid} className="border-b border-separator-border last:border-0">
@@ -54,9 +54,9 @@ export function DetailDrawer({ item, onClose }: { item: Item | null; onClose: ()
           )}
         </div>
       </DrawerBody>
-      <DrawerFooter>
+      {canOpen && <DrawerFooter>
         <Button variant="secondary" onClick={() => window.open(`/api/open?page=${encodeURIComponent(settings.page)}&id=${cur.id}`, "_blank", "noopener")}>Open in PRTG</Button>
-      </DrawerFooter>
+      </DrawerFooter>}
     </Drawer>
   );
 }

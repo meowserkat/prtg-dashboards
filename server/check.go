@@ -8,6 +8,7 @@ import (
 	"io"
 	"maps"
 	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -74,22 +75,49 @@ func check() {
 	var report strings.Builder
 	out := io.MultiWriter(os.Stdout, &report)
 	fmt.Fprintf(out, "\nPRTG Dashboards %s connection check, %s\n\n", version, time.Now().Format("2006-01-02 15:04 MST"))
-	err := inspect(context.Background(), c, key, out, func(u *untrustedCert) bool {
+	pin := ""
+	trust := func(u *untrustedCert) bool {
+		if u.Fingerprint == pin {
+			return true
+		}
 		fmt.Printf("\n%s\nIt expires %s. SHA-256 fingerprint:\n  %s\nThis is normal if PRTG uses its own built-in certificate. The key has not been sent yet.\n", u.Error(), u.Expires.Format(time.DateOnly), u.Fingerprint)
-		return strings.HasPrefix(strings.ToLower(ask("Trust this certificate? (y/n)", "n")), "y")
-	})
+		yes := strings.HasPrefix(strings.ToLower(ask("Trust this certificate? (y/n)", "n")), "y")
+		if yes {
+			pin = u.Fingerprint
+		}
+		return yes
+	}
+	err := inspect(context.Background(), c, key, out, trust)
+	if errors.Is(err, errRefused) {
+		fmt.Println("\nPRTG refused the API key. Some older PRTG versions only take it in the web address, where PRTG may write it to its logs.")
+		if strings.HasPrefix(strings.ToLower(ask("Try it that way? (y/n)", "n")), "y") {
+			c.InURL = true
+			err = inspect(context.Background(), c, key, out, trust)
+		}
+	}
 	if err != nil {
 		fmt.Fprintln(out, "\nFAILED: "+err.Error())
 	}
 	// Belt and braces: neither may appear even if PRTG echoed them.
 	text := strings.NewReplacer(key, "(key)", c.Host, "(server)").Replace(report.String())
 	name := "prtg-check-report.txt"
-	if err := os.WriteFile(name, []byte(strings.ReplaceAll(text, "\n", "\r\n")), 0o600); err != nil {
-		fmt.Println("\nThe report couldn’t be written in this folder. Copy the text above instead.")
+	if p := saveReport(reportDirs(), name, strings.ReplaceAll(text, "\n", "\r\n")); p != "" {
+		fmt.Println("\nThe report is saved here: " + p)
 	} else {
-		fmt.Println("\nSaved as " + name + " in this folder.")
+		fmt.Println("\nThe report couldn’t be saved. Copy the text above instead.")
 	}
 	ask("Press Enter to close", " ")
+}
+
+// saveReport uses the first folder it may write to.
+func saveReport(dirs []string, name, text string) string {
+	for _, d := range dirs {
+		p := filepath.Join(d, name)
+		if os.WriteFile(p, []byte(text), 0o600) == nil {
+			return p
+		}
+	}
+	return ""
 }
 
 func inspect(ctx context.Context, c PRTGConn, key string, out io.Writer, trust func(*untrustedCert) bool) error {
@@ -110,8 +138,8 @@ func inspect(ctx context.Context, c PRTGConn, key string, out io.Writer, trust f
 		return err
 	}
 	how := "in the request header"
-	if p.inQuery.Load() {
-		how = "in the address (this PRTG version doesn’t take it in the header)"
+	if c.InURL {
+		how = "in the address (as you chose)"
 	}
 	fmt.Fprintf(out, "Connected. %d sensors in %d ms. PRTG version %s.\nHTTPS: %v, certificate pinned: %v, key sent %s.\n", len(got), time.Since(t0).Milliseconds(), p.Version(ctx), c.HTTPS, c.Pin != "", how)
 	n := Totals{}
@@ -142,6 +170,9 @@ func inspect(ctx context.Context, c PRTGConn, key string, out io.Writer, trust f
 	}
 	used := map[at][]string{}
 	for _, i := range d.Items {
+		if i.Section == "net" {
+			continue // one sensor can watch several links of the Network Map
+		}
 		k := at{i.Section, i.ID}
 		used[k] = append(used[k], i.Label+", "+i.Place)
 	}

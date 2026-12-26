@@ -158,11 +158,16 @@ func (a *App) board(w http.ResponseWriter, r *http.Request) (any, error) {
 		Now     int64  `json:"now"`
 		NextIn  int    `json:"nextIn"` // seconds until PRTG is asked again
 		Version string `json:"version"`
-	}{d, a.live.Board(d.Items), time.Now().Unix(), a.live.NextIn(), version}, nil
+		CanOpen bool   `json:"canOpen"` // sensors in PRTG itself
+	}{d, a.live.Board(d.Items), time.Now().Unix(), a.live.NextIn(), version, a.signedIn(r)}, nil
 }
 
 // open sends the browser to a sensor's own page in PRTG.
 func (a *App) open(w http.ResponseWriter, r *http.Request) {
+	if !a.signedIn(r) { // the address would show anyone where PRTG is
+		http.Error(w, "Sign in on the admin page first.", http.StatusForbidden)
+		return
+	}
 	d, err := a.find(r.URL.Query().Get("page"))
 	id, _ := strconv.Atoi(r.URL.Query().Get("id"))
 	c := a.store.Get().PRTG
@@ -361,7 +366,7 @@ func (a *App) state(w http.ResponseWriter, r *http.Request) (any, error) {
 	}
 	return map[string]any{
 		"version": version, "rev": c.Rev, "port": c.Port, "cert": a.certs.Info(time.Now()), "dashboards": c.Dashboards,
-		"prtg":   map[string]any{"host": c.PRTG.Host, "port": c.PRTG.Port, "https": c.PRTG.HTTPS, "pinned": c.PRTG.Pin != "", "hasKey": c.Key != ""},
+		"prtg":   map[string]any{"host": c.PRTG.Host, "port": c.PRTG.Port, "https": c.PRTG.HTTPS, "inUrl": c.PRTG.InURL, "pinned": c.PRTG.Pin != "", "hasKey": c.Key != ""},
 		"status": map[string]any{"connected": ok, "problem": text, "checked": at, "sensors": len(readings)},
 		"found":  readings, // so the sensor list can show names and spot IDs PRTG doesn't have
 	}, nil
@@ -394,6 +399,7 @@ type prtgInput struct {
 	Host  string
 	Port  int
 	HTTPS bool
+	InURL bool
 	Key   string // empty keeps the saved one
 	Trust string // fingerprint of a certificate the admin chose to trust
 }
@@ -411,7 +417,7 @@ func (a *App) prtgFrom(w http.ResponseWriter, r *http.Request) (c PRTGConn, key 
 		return c, "", bad("The port must be from 1 to 65535.")
 	}
 	old := a.store.Get()
-	c = PRTGConn{Host: in.Host, Port: in.Port, HTTPS: in.HTTPS}
+	c = PRTGConn{Host: in.Host, Port: in.Port, HTTPS: in.HTTPS, InURL: in.InURL}
 	same := strings.EqualFold(c.Host, old.PRTG.Host) && c.Port == old.PRTG.Port && c.HTTPS == old.PRTG.HTTPS
 	if c.Pin = strings.ToLower(in.Trust); c.Pin == "" && same {
 		c.Pin = old.PRTG.Pin
@@ -447,7 +453,7 @@ func (a *App) try(ctx context.Context, c PRTGConn, key string) (any, error) {
 		if errors.As(err, &u) {
 			return nil, problem{code: 400, text: u.Error(), more: map[string]any{"untrusted": map[string]any{"fingerprint": u.Fingerprint, "subject": u.Subject, "expires": u.Expires.Unix()}}}
 		}
-		return nil, bad(err.Error())
+		return nil, problem{code: 400, text: err.Error(), more: map[string]any{"refused": errors.Is(err, errRefused)}}
 	}
 	return map[string]any{"sensors": len(got), "ms": time.Since(t0).Milliseconds(), "version": p.Version(ctx)}, nil
 }

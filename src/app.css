@@ -30,15 +30,90 @@
 html { color-scheme: light; background: var(--board); } html.dark { color-scheme: dark; }
 body { margin: 0; background: var(--board); color: var(--color-text-primary); font-family: var(--font-sans); overflow-x: clip; }
 .tnum { font-variant-numeric: tabular-nums; }
-@layer components { .panel { background: var(--color-background-primary-default); border: 1px solid var(--color-border-button-default); border-radius: 20px; padding: 13px 18px; min-width: 0; } }
+@layer components { .panel { background: var(--color-background-primary-default); border: 1px solid var(--color-border-button-default); border-radius: 18px; padding: 10px 16px; min-width: 0; }
+.panel[data-lit] { border-color: var(--lit); box-shadow: inset 0 0 0 1px var(--lit); background: color-mix(in srgb, var(--lit) 7%, var(--color-background-primary-default)); } }
 
 @layer components {
-/* The whole board fits one 1920x1080 screen; below that it scrolls. */
-.board, .brow, .bsub { display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr); }
-.blast { display: flex; flex-direction: column; gap: 10px; }
+/* On a computer screen the problems and count tiles have one size, which only
+   depends on the window, so they are the same on every dashboard. The maps get
+   the width that is left, or the first section does when there is no map. */
+.board { --tile-w: clamp(262px, 15vw, 320px); --problems-w: clamp(320px, 21vw, 460px); --tile-h: 290px; }
+.board, .btop, .brow, .bsub { display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr); }
+.blast { display: flex; flex-direction: column; gap: 8px; }
+.bown { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr)); }
+.readings { overflow-y: auto; max-height: 232px; scrollbar-width: thin; }
+.plist { overflow-y: auto; max-height: 250px; margin-inline: -6px; scrollbar-width: thin; }
+.map { height: auto; max-height: 300px; }
+.bmap, .bnet { position: relative; }
+@media (min-width: 640px) { .bmap > header, .bnet > header { padding-inline-end: 110px; } } /* room for the zoom buttons */
+.mapkeys { position: absolute; inset-inline-end: 12px; inset-block-start: 8px; display: flex; gap: 2px; }
+.places { grid-template-columns: repeat(auto-fill, minmax(max(min(200px, 44%), 22%), 1fr)); }
+.bmid { min-width: 0; display: grid; }
 @media (min-width: 760px) { .bsub { grid-template-columns: var(--cols); } }
-@media (min-width: 1280px) { .brow { grid-template-columns: var(--cols); } }
-@media (min-width: 1600px) { .blast { flex-direction: row; } .bsub { flex-basis: 0; min-width: 0; } }
+@media (min-width: 1280px) {
+  .btop { grid-template-columns: var(--problems-w) minmax(0, 1fr); }
+  .btop[data-tiles="1"] { grid-template-columns: var(--problems-w) minmax(0, 1fr) var(--tile-w); }
+  .btop[data-tiles="2"] { grid-template-columns: var(--problems-w) minmax(0, 1fr) repeat(2, var(--tile-w)); }
+  .btop > .panel { height: var(--tile-h); }
+  .btop > .stat, .btop > .problems { align-self: start; }
+  .btop > .stat { grid-row: 1; }
+  .btop[data-tiles="1"] > .stat, .btop[data-tiles="2"] > .stat + .stat { grid-column: -2; }
+  .btop[data-tiles="2"] > .stat:has(+ .stat) { grid-column: -3; }
+  .btop[data-maps="2"] > .bnet { grid-column: 1 / -1; }
+  .plist { flex: 1; min-height: 0; max-height: none; }
+  .mapbox { min-height: 0; }
+  .map { height: 100%; max-height: none; }
+  .brow { grid-template-columns: var(--cols); }
+}
+@media (min-width: 1600px) {
+  .board { --tile-h: clamp(226px, max(100dvh - 735px, min(100dvh - 637px, 280px)), 460px); }
+  .btop[data-maps="2"][data-tiles="0"] { grid-template-columns: var(--problems-w) repeat(2, minmax(0, 1fr)); }
+  .btop[data-maps="2"][data-tiles="1"] { grid-template-columns: var(--problems-w) repeat(2, minmax(0, 1fr)) var(--tile-w); }
+  .btop[data-maps="2"][data-tiles="2"] { grid-template-columns: var(--problems-w) repeat(2, minmax(0, 1fr)) repeat(2, var(--tile-w)); }
+  .btop[data-maps="2"] > .bnet { grid-column: auto; }
+  .blast { flex-direction: row; }
+  .bsub { flex-basis: 0; min-width: 0; }
+}
+@media (min-width: 1600px) and (max-height: 1000px) { /* a short window: the outage bar on one line */
+  .outage { padding-block: 6px; }
+  .outage p { display: flex; align-items: baseline; flex-wrap: wrap; column-gap: 12px; }
+}
+.body { display: contents; }
+/* A dashboard whose tiles the admin arranged. On a small screen they stack in the same order. */
+.tiles { container: board / inline-size; }
+.canvas { display: flex; flex-direction: column; gap: 8px; }
+@container board (min-width: 1240px) {
+  .canvas { display: block; position: relative; height: var(--h); }
+  .tile { position: absolute; left: var(--x); top: var(--y); width: var(--w); height: var(--th); container: tile / inline-size; }
+  .hold, .hold > .panel { height: 100%; }
+  .hold > .panel { overflow: hidden; }
+  .hold .body { display: flex; flex-direction: column; flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; margin-inline: -6px; padding-inline: 6px; }
+  .hold .body > * { flex-shrink: 0; }
+  .hold .body > .mapbox { flex: 1; min-height: 0; }
+  .hold .map { height: 100%; max-height: none; }
+  .hold .readings { max-height: none; overflow: visible; }
+  .hold .plist { flex: 1; min-height: 0; max-height: none; }
+}
+@container tile (max-width: 440px) { .tile .spark { display: none !important; } }
+/* The admin's preview: the real dashboard, made smaller, with a frame over each tile. */
+.preview { position: relative; overflow: hidden; border-radius: 12px; border: 1px solid var(--color-separator-border); background: var(--color-background-full); }
+.preview > .stage { position: absolute; inset: 0 auto auto 0; transform-origin: 0 0; }
+.frame { position: absolute; inset: 0; border: 0; border-radius: 18px; background: transparent; cursor: grab; touch-action: none; }
+.frame:hover, .frame:focus-visible, .frame[data-held] { outline: 3px solid var(--color-accent-500); outline-offset: -1px; }
+.frame[data-held] { cursor: grabbing; background: color-mix(in srgb, var(--color-accent-500) 12%, transparent); }
+.grip { position: absolute; touch-action: none; border: 0; padding: 0; background: transparent; }
+.grip[data-e=e] { inset: 0 -4px 0 auto; width: 14px; cursor: ew-resize; }
+.grip[data-e=w] { inset: 0 auto 0 -4px; width: 14px; cursor: ew-resize; }
+.grip[data-e=s] { inset: auto 0 -4px 0; height: 14px; cursor: ns-resize; }
+.grip[data-e=se] { inset: auto 0 0 auto; width: 30px; height: 30px; cursor: nwse-resize; }
+.grip[data-e=se]::after { content: ""; position: absolute; inset: auto 7px 7px auto; width: 13px; height: 13px; border: solid var(--color-accent-500); border-width: 0 4px 4px 0; border-end-end-radius: 9px; }
+.maptile { position: relative; display: flex; flex-direction: column; max-width: 100%; min-width: 0; min-height: 0; }
+.maptile .map { height: 100%; max-height: none; }
+.maptile .grip:focus-visible { outline: 3px solid var(--color-accent-500); border-radius: 8px; }
+.maptile[data-held] { outline: 3px solid var(--color-accent-500); outline-offset: -1px; }
+.offstage { position: fixed; inset: 0 auto auto 0; visibility: hidden; pointer-events: none; z-index: -1; }
+.fold { position: absolute; inset-inline: 0; border-top: 2px dashed var(--color-accent-500); pointer-events: none; }
+.fold span { position: absolute; inset-inline-end: 12px; inset-block-end: 4px; padding: 1px 8px; border-radius: 6px; font-size: 16px; background: var(--color-background-full); color: var(--color-text-secondary); }
 .cell { display: inline-grid; place-items: center; border-radius: 5px; width: 20px; height: 20px; cursor: pointer; border: 1.5px solid transparent; padding: 0; flex: none; }
 .cell:hover { filter: brightness(1.25); } 
 .cell:focus-visible, .row:focus-visible, .node:focus-visible { outline: 2px solid var(--color-accent-500); outline-offset: 2px; }

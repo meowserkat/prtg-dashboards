@@ -21,7 +21,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"sync/atomic"
 	"time"
 )
 
@@ -32,6 +31,7 @@ type PRTGConn struct {
 	Port  int    `json:"port"`
 	HTTPS bool   `json:"https"`
 	Pin   string `json:"pin,omitempty"`
+	InURL bool   `json:"keyInAddress,omitempty"` // only if the admin asks: PRTG may log addresses
 }
 
 func (c PRTGConn) base() string {
@@ -54,10 +54,9 @@ func (e *untrustedCert) Error() string {
 }
 
 type PRTG struct {
-	conn    PRTGConn
-	key     string
-	http    *http.Client
-	inQuery atomic.Bool // older PRTG versions take the key only in the address
+	conn PRTGConn
+	key  string
+	http *http.Client
 }
 
 func newPRTG(c PRTGConn, key string) *PRTG {
@@ -95,15 +94,12 @@ func newPRTG(c PRTGConn, key string) *PRTG {
 	}}
 }
 
+var errRefused = errors.New("PRTG refused the API key.")
+
 const maxReply = 64 << 20
 
 func (p *PRTG) get(ctx context.Context, path string, q url.Values) ([]byte, error) {
-	b, code, err := p.try(ctx, path, q, p.inQuery.Load())
-	if err == nil && code == http.StatusUnauthorized && !p.inQuery.Load() {
-		if b, code, err = p.try(ctx, path, q, true); err == nil && code == http.StatusOK {
-			p.inQuery.Store(true)
-		}
-	}
+	b, code, err := p.try(ctx, path, q)
 	if err != nil {
 		return nil, err
 	}
@@ -111,26 +107,26 @@ func (p *PRTG) get(ctx context.Context, path string, q url.Values) ([]byte, erro
 	case code == http.StatusOK:
 		return b, nil
 	case code == http.StatusUnauthorized || code == http.StatusForbidden:
-		return nil, errors.New("PRTG refused the API key.")
+		return nil, errRefused
 	case code >= 300 && code < 400:
 		return nil, errors.New("PRTG sent a redirect instead of data. Check the port and whether PRTG uses HTTPS.")
 	}
 	return nil, fmt.Errorf("PRTG answered with error %d.", code)
 }
 
-func (p *PRTG) try(ctx context.Context, path string, q url.Values, inQuery bool) ([]byte, int, error) {
+func (p *PRTG) try(ctx context.Context, path string, q url.Values) ([]byte, int, error) {
 	v := url.Values{}
 	for k, x := range q {
 		v[k] = x
 	}
-	if inQuery {
+	if p.conn.InURL {
 		v.Set("apitoken", p.key)
 	}
 	req, err := http.NewRequestWithContext(ctx, "GET", p.conn.base()+path+"?"+v.Encode(), nil)
 	if err != nil {
 		return nil, 0, errors.New("The PRTG address isn’t valid.")
 	}
-	if !inQuery {
+	if !p.conn.InURL {
 		req.Header.Set("Authorization", "Bearer "+p.key)
 	}
 	req.Header.Set("Accept", "application/json")

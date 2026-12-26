@@ -2,4 +2,5 @@
 
 package main
 
-func fullNames() []string { return nil }
+func fullNames() []string  { return nil }
+func reportDirs() []string { return []string{"."} }

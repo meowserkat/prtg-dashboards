@@ -18,6 +18,7 @@ import (
 	"strings"
 	"time"
 	"unicode/utf16"
+	"unsafe"
 
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/svc"
@@ -27,9 +28,11 @@ import (
 const (
 	serviceName = "PRTGDashboards"
 	displayName = "PRTG Dashboards"
-	// An account Windows makes for this service alone. It has no password and
-	// can't do anything to the rest of the computer.
-	serviceAccount = `NT SERVICE\` + serviceName
+	// A built-in account with few rights and no password. Unlike an account of
+	// the service's own (NT SERVICE\...), it may always start services, so a
+	// domain policy for "Log on as a service" can't stop it. The settings folder
+	// is open to the service's own identity only, not to all of LocalService.
+	serviceAccount = `NT AUTHORITY\LocalService`
 )
 
 /* Running as the service. */
@@ -99,7 +102,7 @@ func manage(cmd, dir string, port int) error {
 		fmt.Print(suggestPort(dir))
 		return nil
 	case "check-port":
-		return portFree(dir, port)
+		return errors.Join(trustedFolder(dir), portFree(dir, port))
 	case "open":
 		return openAdmin(dir)
 	case "setup":
@@ -125,9 +128,23 @@ func notePort(dir string, port int) {
 	}
 }
 
-func savedPort(dir string) int {
+// notedPort is the port the service last used, or 0. Everyone may read it: the
+// Start menu shortcut runs without administrator rights, so it can't open
+// anything else in the folder, not even to check who made it.
+func notedPort(dir string) int {
 	b, _ := os.ReadFile(portFile(dir))
 	n, _ := strconv.Atoi(strings.TrimSpace(string(b)))
+	if n < 1 || n > 65535 {
+		return 0
+	}
+	return n
+}
+
+func savedPort(dir string) int {
+	if trustedFolder(dir) != nil {
+		return 0
+	}
+	n := notedPort(dir)
 	if n == 0 { // from trying the app before installing it
 		if _, err := os.Stat(filepath.Join(dir, "settings.json")); err == nil {
 			if s, err := openStore(dir, 443); err == nil {
@@ -177,12 +194,16 @@ func portFree(dir string, port int) error {
 	return nil
 }
 
-func openAdmin(dir string) error {
-	n := savedPort(dir)
+func adminAddress(dir string) string {
+	n := notedPort(dir)
 	if n == 0 {
 		n = 443
 	}
-	u, _ := windows.UTF16PtrFromString(fmt.Sprintf("https://localhost:%d/admin", n))
+	return fmt.Sprintf("https://localhost:%d/admin", n)
+}
+
+func openAdmin(dir string) error {
+	u, _ := windows.UTF16PtrFromString(adminAddress(dir))
 	verb, _ := windows.UTF16PtrFromString("open")
 	return windows.ShellExecute(0, verb, u, nil, nil, windows.SW_SHOWNORMAL)
 }
@@ -249,8 +270,9 @@ func stopService() error {
 
 // startAndWait returns once a page really opens, or says why it doesn't.
 func startAndWait(s *mgr.Service, dir string, port int) error {
+	began := time.Now()
 	if err := s.Start(); err != nil && !errors.Is(err, windows.ERROR_SERVICE_ALREADY_RUNNING) {
-		return fmt.Errorf("The service couldn’t start: %w", err)
+		return whyNot(err)
 	}
 	c := http.Client{Timeout: 3 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}} // only asks this computer if the page is up
 	for range 60 {
@@ -260,9 +282,36 @@ func startAndWait(s *mgr.Service, dir string, port int) error {
 				return nil
 			}
 		}
+		if st, err := s.Query(); err == nil && st.State == svc.Stopped {
+			return fmt.Errorf("The service started but stopped again. %s", lastWords(dir, began, st.Win32ExitCode))
+		}
 		time.Sleep(500 * time.Millisecond)
 	}
 	return fmt.Errorf("The service started but its page doesn’t open. The log is %s.", filepath.Join(dir, "app.log"))
+}
+
+// whyNot says in plain words why Windows didn't start the service.
+func whyNot(err error) error {
+	switch {
+	case errors.Is(err, windows.ERROR_SERVICE_LOGON_FAILED):
+		return fmt.Errorf("Windows didn’t let the service sign in as %s. A security policy on this computer probably lists it under “Deny log on as a service”. The reason is in Event Viewer, under Windows Logs > System, from Service Control Manager.", serviceAccount)
+	case errors.Is(err, windows.ERROR_ACCESS_DENIED), errors.Is(err, windows.ERROR_VIRUS_INFECTED), errors.Is(err, windows.ERROR_ACCESS_DISABLED_BY_POLICY):
+		exe, _ := os.Executable()
+		return fmt.Errorf("Windows or security software on this computer blocked the service (%w). If you use antivirus or EDR software, allow %s in it.", err, exe)
+	}
+	return fmt.Errorf("The service couldn’t start: %w", err)
+}
+
+// lastWords is the end of the log, if this start wrote any.
+func lastWords(dir string, since time.Time, code uint32) string {
+	p := filepath.Join(dir, "app.log")
+	if i, err := os.Stat(p); err == nil && !i.ModTime().Before(since.Add(-time.Second)) {
+		if b, err := os.ReadFile(p); err == nil {
+			l := strings.Split(strings.TrimSpace(string(b)), "\n")
+			return "The last line of " + p + " is: " + l[len(l)-1]
+		}
+	}
+	return fmt.Sprintf("It wrote nothing to its log, so security software may have stopped it. Windows error %d.", code)
 }
 
 // serviceSID is how Windows derives the identity of a service account.
@@ -318,6 +367,9 @@ func setup(dir string, port int) error {
 		if err := portFree(dir, port); err != nil {
 			return err
 		}
+		if err := claimFolder(dir); err != nil {
+			return err
+		}
 		setSecretDir(dir)
 		st, err := openStore(dir, port)
 		if err != nil {
@@ -328,17 +380,28 @@ func setup(dir string, port int) error {
 				return err
 			}
 		}
+		// Windows will trust this root certificate, so it must be one the app made.
+		if c := st.Get().Certs; c.RootPEM != "" && !ownRoot(c) {
+			forgetRoot(c.RootPEM)
+			fmt.Println("Note: the certificate didn't belong to this computer, so a new one was made.")
+			if err := st.Change(func(c *Config) error {
+				c.Certs.RootPEM, c.Certs.RootKey, c.Certs.LeafPEM, c.Certs.LeafKey = "", "", "", ""
+				return nil
+			}); err != nil {
+				return err
+			}
+		}
 		if _, err := newCertKeeper(st); err != nil { // so there is a root certificate to trust
 			return fmt.Errorf("certificate: %w", err)
 		}
 		if err := os.WriteFile(portFile(dir), []byte(strconv.Itoa(port)), 0o600); err != nil {
 			return err
 		}
-		own := "(A;%[2]sFA;;;SY)(A;%[2]sFA;;;BA)(A;%[2]s0x1301bf;;;%[1]s)" // full, full, and modify for the service
-		if err := protectPath(dir, "D:PAI"+fmt.Sprintf(own, serviceSID(serviceName), "OICI;")); err != nil {
+		// Users may pass through the folder to port.txt, but not list or open anything else.
+		if err := protectPath(dir, folderACL()+"(A;;0x100020;;;BU)"); err != nil {
 			return fmt.Errorf("The settings folder couldn’t be protected: %w", err)
 		}
-		if err := protectPath(portFile(dir), "D:PAI"+fmt.Sprintf(own, serviceSID(serviceName), ";")+"(A;;FR;;;BU)"); err != nil {
+		if err := protectPath(portFile(dir), strings.ReplaceAll(folderACL(), "OICI", "")+"(A;;FR;;;BU)"); err != nil {
 			return err
 		}
 		conf := mgr.Config{
@@ -351,21 +414,24 @@ func setup(dir string, port int) error {
 				return fmt.Errorf("The service couldn’t be created: %w", err)
 			}
 			defer s.Close()
-		} else if old, err := s.Config(); err == nil && (old.BinaryPathName != conf.BinaryPathName || !strings.EqualFold(old.ServiceStartName, conf.ServiceStartName) || old.StartType != conf.StartType) {
-			if err := s.UpdateConfig(conf); err != nil {
-				return fmt.Errorf("The service couldn’t be updated: %w", err)
-			}
+		} else if err := reconfigure(s, conf); err != nil {
+			return fmt.Errorf("The service couldn’t be updated: %w", err)
+		}
+		// Gives the service its own identity inside LocalService, for the folder.
+		sid := uint32(windows.SERVICE_SID_TYPE_UNRESTRICTED)
+		if err := windows.ChangeServiceConfig2(s.Handle, windows.SERVICE_CONFIG_SERVICE_SID_INFO, (*byte)(unsafe.Pointer(&sid))); err != nil {
+			fmt.Println("Note: the service has no identity of its own, so it may not be able to open its settings:", err)
 		}
 		again := mgr.RecoveryAction{Type: mgr.ServiceRestart, Delay: 10 * time.Second}
 		if err := errors.Join(s.SetRecoveryActions([]mgr.RecoveryAction{again, again, {Type: mgr.ServiceRestart, Delay: time.Minute}}, 86400), s.SetRecoveryActionsOnNonCrashFailures(true)); err != nil {
-			fmt.Println("Note: restarting after a failure isn’t set up:", err)
+			fmt.Println("Note: restarting after a failure isn't set up:", err)
 		}
 		// The rule is for the program, so changing the port later needs no new rule.
 		tool("netsh.exe", "advfirewall", "firewall", "delete", "rule", "name="+firewallRule)
 		if err := tool("netsh.exe", "advfirewall", "firewall", "add", "rule", "name="+firewallRule, "dir=in", "action=allow", "protocol=TCP", "program="+exe, "profile=domain,private"); err != nil {
-			fmt.Println("Note: the Windows Firewall rule wasn’t added:", err)
+			fmt.Println("Note: the Windows Firewall rule wasn't added:", err)
 		}
-		if err := trustRoot(st.Get().Certs.RootPEM); err != nil {
+		if err := trustRoot(dir, st.Get().Certs.RootPEM); err != nil {
 			fmt.Println("Note: browsers on this computer will show a certificate warning:", err)
 		}
 		if err := startAndWait(s, dir, port); err != nil {
@@ -376,8 +442,28 @@ func setup(dir string, port int) error {
 	})
 }
 
-func trustRoot(pemText string) error {
-	f, err := os.CreateTemp("", "prtgdash-*.crt")
+// reconfigure also moves a service from version 0.0.13 to the new account. The
+// empty password is needed: leaving it out means "keep the old one".
+func reconfigure(s *mgr.Service, c mgr.Config) error {
+	path, err := windows.UTF16PtrFromString(c.BinaryPathName)
+	if err != nil {
+		return err
+	}
+	user, _ := windows.UTF16PtrFromString(c.ServiceStartName)
+	name, _ := windows.UTF16PtrFromString(c.DisplayName)
+	none, _ := windows.UTF16PtrFromString("")
+	return windows.ChangeServiceConfig(s.Handle, c.ServiceType, c.StartType, c.ErrorControl, path, nil, nil, nil, user, none, name)
+}
+
+// forgetRoot makes Windows stop trusting a root certificate.
+func forgetRoot(pemText string) {
+	if root, err := parse(pemText); err == nil {
+		tool("certutil.exe", "-delstore", "Root", fmt.Sprintf("%x", sha1.Sum(root.Raw)))
+	}
+}
+
+func trustRoot(dir, pemText string) error {
+	f, err := os.CreateTemp(dir, "root-*.crt") // in the protected folder, so nobody can swap it
 	if err != nil {
 		return err
 	}
@@ -400,11 +486,9 @@ func remove(dir string) error {
 			}
 		}
 		tool("netsh.exe", "advfirewall", "firewall", "delete", "rule", "name="+firewallRule)
-		if _, err := os.Stat(filepath.Join(dir, "settings.json")); err == nil {
-			if st, err := openStore(dir, 443); err == nil {
-				if root, err := parse(st.Get().Certs.RootPEM); err == nil {
-					tool("certutil.exe", "-delstore", "Root", fmt.Sprintf("%x", sha1.Sum(root.Raw)))
-				}
+		if _, err := os.Stat(filepath.Join(dir, "settings.json")); err == nil && trustedFolder(dir) == nil {
+			if st, err := openStore(dir, 443); err == nil && strings.HasPrefix(rootName(st.Get().Certs), rootPrefix) {
+				forgetRoot(st.Get().Certs.RootPEM)
 			}
 		}
 		return nil
@@ -452,6 +536,9 @@ func repairSettings(cmd, dir string) error {
 	return withService(func(_ *mgr.Mgr, s *mgr.Service) error {
 		if s == nil {
 			return errors.New("The PRTG Dashboards service isn’t installed.")
+		}
+		if err := trustedFolder(dir); err != nil {
+			return err
 		}
 		if err := halt(s); err != nil { // the running service would overwrite the change
 			return err

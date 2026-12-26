@@ -13,7 +13,7 @@ export function useAlerts(items: Item[], read: (i: Item) => Shown, settings: Set
   const [alerts, setAlerts] = useState<Alert[]>([]);
   const [rings, setRings] = useState(0);
   const update = () => {
-    const now = Date.now(), hold = (parseInt(settings.hold) || 0) * 60_000, by = new Map(items.map((i) => [i.id, i]));
+    const now = Date.now(), hold = (parseInt(settings.hold) || 0) * 60_000, by = new Map([...items].sort((a, b) => Number(b.section === "net") - Number(a.section === "net")).map((i) => [i.id, i])) /* the entry off the Network Map names the sensor best */;
     let ring = false;
     for (const [id, i] of by) {
       const r = read(i), bad = r.status === "down" || (settings.warnings && (r.status === "warn" || r.status === "unusual")), old = seen.current.get(id);

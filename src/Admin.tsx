@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
-import { RiAddLine, RiAlertFill, RiArrowDownSLine, RiDashboardLine, RiDeleteBinLine, RiHistoryLine, RiLayoutGridLine, RiLogoutBoxRLine, RiPencilLine, RiServerLine, RiShieldKeyholeLine } from "@remixicon/react";
+import { RiAddLine, RiAlertFill, RiArrowDownSLine, RiArrowUpDownLine, RiDashboardLine, RiDeleteBinLine, RiHistoryLine, RiLayoutGridLine, RiLogoutBoxRLine, RiPencilLine, RiServerLine, RiShieldKeyholeLine } from "@remixicon/react";
 import { Button } from "@/components/base/buttons/button";
 import { Input } from "@/components/base/input/input";
 import { Modal, ModalBody, ModalFooter, ModalHeader } from "@/components/base/modal/modal";
@@ -9,11 +9,16 @@ import { Switch } from "@/components/base/switch/switch";
 import { toast } from "@/components/base/toast/toast";
 import { ApiError, api } from "./api";
 import { StatusText } from "./status";
+import { NetLinkForm, NetworkMap } from "./NetworkMap";
+import { MapEditor } from "./MapEditor";
+import { Layout } from "./Layout";
+import { SectionHighlights, Sections } from "./Sections";
+import { Transfer } from "./Transfer";
 import changes from "./changelog.json";
-import { AdminStore, SECTIONS, circuitName, kindOf, locationsIn, placesOf, removePlace, renamePlace, splitCircuit, type PlaceKind, groupBy, nextPage, pageProblem, useStore, type Dash, type Item, type Section, type Settings } from "./store";
+import { AdminStore, circuitName, sectionsOf, kindOf, locationsIn, placeOptional, placesOf, placeText, removePlace, renamePlace, splitCircuit, type PlaceKind, groupBy, nextPage, pageProblem, useStore, type Dash, type Item, type Section, type Settings } from "./store";
 
-const APP_TABS = [["dashboards", "All Dashboards", RiLayoutGridLine], ["connection", "PRTG Server", RiServerLine], ["https", "Web Access", RiShieldKeyholeLine], ["versions", "Versions", RiHistoryLine]] as const;
-const DASH_TABS = [["title", "General"], ["tiles", "Display"], ["sensors", "Sensors"], ["places", "Locations"], ["types", "Types"], ["alerts", "Alerts"]] as const;
+const APP_TABS = [["dashboards", "All Dashboards", RiLayoutGridLine], ["transfer", "Export and Import", RiArrowUpDownLine], ["connection", "PRTG Server", RiServerLine], ["https", "Web Access", RiShieldKeyholeLine], ["versions", "Versions", RiHistoryLine]] as const;
+const DASH_TABS = [["title", "General"], ["tiles", "Display"], ["layout", "Tile Layout"], ["sections", "Sections"], ["sensors", "Sensors"], ["places", "Locations"], ["links", "Microwave Links"], ["circuits", "Internet Circuits"], ["map", "Network Map"], ["types", "Types"], ["alerts", "Alerts"]] as const;
 type Tab = (typeof APP_TABS)[number][0] | (typeof DASH_TABS)[number][0];
 export type At = { dash?: string; tab: Tab };
 
@@ -24,7 +29,6 @@ function parseAdmin(hash: string, dashboards: Dash[]): At {
   if (d) return { dash: d.id, tab: DASH_TABS.find((t) => t[0] === b)?.[0] ?? "title" };
   return { tab: APP_TABS.find((t) => t[0] === a)?.[0] ?? "dashboards" };
 }
-const SECTION_KEYS = Object.keys(SECTIONS) as Section[];
 const uid = () => "n" + Math.random().toString(36).slice(2, 9);
 
 type Session = { signedIn: boolean; needsSetup: boolean; canSetup: boolean };
@@ -84,10 +88,10 @@ function Admin({ hash, go }: { hash: string; go: (hash: string) => void }) {
     const on = !at.dash && tab === k;
     return <button key={k} type="button" aria-current={on ? "page" : undefined} onClick={() => visit(k === "dashboards" ? "admin" : `admin-${k}`)} className="row nav-item gap-3 px-3 py-2 text-body-medium"><Icon className="size-5 shrink-0" aria-hidden /><span className="truncate">{label}</span></button>;
   };
-  const [overview, ...system] = APP_TABS;
+  const [overview, transfer, ...system] = APP_TABS;
   const here = (at.dash ? DASH_TABS : APP_TABS).find((t) => t[0] === tab)?.[1];
   return (
-    <main className="mx-auto grid w-full max-w-[1320px] items-start gap-3 p-3 lg:grid-cols-[272px_minmax(0,1fr)]">
+    <main className={`mx-auto grid w-full ${tab === "layout" ? "" : "max-w-[1320px]"} items-start gap-3 p-3 lg:grid-cols-[272px_minmax(0,1fr)]`}>
       <div className="min-w-0">
         <button type="button" aria-expanded={menu} aria-controls="admin-nav" onClick={() => setMenu(!menu)} className="row panel justify-between lg:hidden" style={{ padding: "10px 16px", background: "var(--color-background-full)", border: "1px solid var(--color-separator-border)" }}>
           <span className="min-w-0"><span className="block text-body-2-regular text-text-secondary">{at.dash ? dash?.title : "Admin menu"}</span><span className="block truncate text-body-semibold">{here}</span></span><RiArrowDownSLine className={`size-5 shrink-0 ${menu ? "rotate-180" : ""}`} aria-hidden />
@@ -95,7 +99,7 @@ function Admin({ hash, go }: { hash: string; go: (hash: string) => void }) {
         <nav id="admin-nav" aria-label="Admin" className={`panel flex-col gap-5 max-lg:mt-2 lg:flex ${menu ? "flex" : "hidden"}`} style={{ padding: 10, background: "var(--color-background-full)" }}>
           <section className="flex flex-col gap-0.5"><h2 className="m-0 px-3 pt-1.5 pb-1.5 text-body-2-medium text-text-secondary">Admin Settings</h2>{system.map(top)}</section>
           <section className="flex flex-col gap-0.5 border-t border-separator-border pt-4"><h2 className="m-0 px-3 pb-1.5 text-body-2-medium text-text-secondary">Dashboards</h2>
-            {top(overview)}
+            {top(overview)}{top(transfer)}
             {dashboards.map((d) => {
               const open = unfolded.includes(d.id), mine = at.dash === d.id;
               return (
@@ -115,11 +119,11 @@ function Admin({ hash, go }: { hash: string; go: (hash: string) => void }) {
       </div>
       <div className="panel" style={{ padding: 24, background: "var(--color-background-full)" }}>
         {!at.dash ? (
-          <>{tab === "dashboards" && <Dashboards go={go} />}{tab === "connection" && <Connection />}{tab === "https" && <Https />}{tab === "versions" && <Versions />}</>
+          <>{tab === "dashboards" && <Dashboards go={go} />}{tab === "transfer" && <Transfer />}{tab === "connection" && <Connection />}{tab === "https" && <Https />}{tab === "versions" && <Versions />}</>
         ) : dash?.id === at.dash && (
           <div key={dash.id}>
             <p className="m-0 mb-1 text-body-regular text-text-secondary">{dash.title}, <a href={`/${dash.page}.html`} className="underline underline-offset-4">/{dash.page}.html</a></p>
-            {tab === "title" && <Title />}{tab === "tiles" && <Tiles />}{tab === "sensors" && <Sensors />}{tab === "places" && <Places />}{tab === "types" && <Types />}{tab === "alerts" && <Alerts />}
+            {tab === "title" && <Title />}{tab === "tiles" && <Tiles />}{tab === "layout" && <Layout />}{tab === "sections" && <Sections />}{tab === "sensors" && <Sensors />}{tab === "places" && <Places view="location" />}{tab === "links" && <Places view="link" />}{tab === "circuits" && <Places view="circuit" />}{tab === "map" && <NetworkMap />}{tab === "types" && <Types />}{tab === "alerts" && <Alerts />}
           </div>
         )}
       </div>
@@ -199,10 +203,10 @@ function Versions() {
   );
 }
 
-function Head({ title, text, action }: { title: string; text: string; action?: ReactNode }) {
+export function Head({ title, text, action }: { title: string; text: string; action?: ReactNode }) {
   return <div className="mb-5 flex flex-wrap items-start justify-between gap-3"><div className="max-w-[62ch]"><h1 className="m-0 text-title-1-semibold">{title}</h1><p className="m-0 mt-1 text-body-regular text-text-secondary">{text}</p></div>{action}</div>;
 }
-function Pick({ label, value, onChange, options, className }: { label: string; value: string; onChange: (v: string) => void; options: [string, string][]; className?: string }) {
+export function Pick({ label, value, onChange, options, className }: { label: string; value: string; onChange: (v: string) => void; options: [string, string][]; className?: string }) {
   return <Select label={label} placeholder="Choose…" selectedKey={value || null} onSelectionChange={(k) => onChange(String(k))} className={className} triggerClassName="w-full">{options.map(([k, l]) => <SelectItem key={k} id={k} textValue={l}>{l}</SelectItem>)}</Select>;
 }
 
@@ -212,7 +216,8 @@ type Tested = { sensors: number; ms: number; version: string };
 function Connection() {
   const { admin, reload } = useStore();
   const { prtg, status } = admin!;
-  const [d, setD] = useState({ host: prtg.host, port: String(prtg.port), https: prtg.https });
+  const [d, setD] = useState({ host: prtg.host, port: String(prtg.port), https: prtg.https, inUrl: prtg.inUrl });
+  const [old, setOld] = useState(prtg.inUrl); /* offered only once PRTG refuses a key */
   const [key, setKey] = useState(""), [trust, setTrust] = useState("");
   const [busy, setBusy] = useState<"" | "test" | "save">(""), [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
   const [ask, setAsk] = useState<{ cert: Untrusted; then: "test" | "save" } | null>(null);
@@ -221,13 +226,14 @@ function Connection() {
   const ready = d.host.trim() && +d.port > 0 && +d.port < 65536 && (key || (prtg.hasKey && !moved));
   const run = async (what: "test" | "save", pin = trust) => {
     setBusy(what); setResult(null);
-    const body = { host: d.host.trim(), port: +d.port, https: d.https, key, trust: pin };
+    const body = { host: d.host.trim(), port: +d.port, https: d.https, inUrl: d.inUrl, key, trust: pin };
     try {
       const t = await api<Tested>("/api/admin/prtg/test", "POST", body); /* saving tests first, so a slip never replaces settings that work */
       if (what === "save") { await api("/api/admin/prtg", "PUT", body); setKey(""); await reload(); toast.success("PRTG server saved"); }
       setResult({ ok: true, text: `Connected. PRTG ${t.version} sent ${t.sensors.toLocaleString("en-US")} sensors in ${t.ms} ms.` });
     } catch (e) {
       const cert = e instanceof ApiError ? (e.data.untrusted as Untrusted | undefined) : undefined;
+      if (e instanceof ApiError && e.data.refused) setOld(true);
       if (cert) setAsk({ cert, then: what }); else setResult({ ok: false, text: (e as Error).message });
     }
     setBusy("");
@@ -241,6 +247,7 @@ function Connection() {
         <Input id="port" label="Port" inputMode="numeric" value={d.port} onChange={(v: string) => set({ port: v.replace(/\D/g, "") })} />
         <div className="sm:col-span-2"><Switch isSelected={d.https} onChange={(v: boolean) => set({ https: v, port: v ? "443" : "80" })}>Use HTTPS</Switch>{!d.https && <p className="m-0 mt-2 text-body-regular" style={{ color: "var(--st-warn)" }}>Without HTTPS the API key crosses your network unencrypted.</p>}</div>
         <div className="sm:col-span-2"><Input id="apikey" label="API key" type="password" autoComplete="off" placeholder={prtg.hasKey && !moved ? "A key is saved. Type a new one to replace it." : ""} value={key} onChange={(v: string) => { setKey(v); setResult(null); }} hint={prtg.hasKey && moved ? "Enter the key again, because the server changed." : "Use a key with read access. It is stored encrypted and never shown again."} /></div>
+        {old && <div className="sm:col-span-2"><Switch isSelected={d.inUrl} onChange={(v: boolean) => { setD({ ...d, inUrl: v }); setResult(null); }}>Send the key in the web address</Switch><p className="m-0 mt-2 text-body-regular text-text-secondary">Only for older PRTG versions that refuse a correct key. PRTG may write the key to its logs.</p></div>}
       </div>
       <div className="mt-5 flex flex-wrap items-center gap-3">
         <Button type="submit" disabled={!ready || !!busy}>{busy === "save" ? "Checking…" : "Save"}</Button>
@@ -262,12 +269,12 @@ function Connection() {
 const date = (s: number) => new Date(s * 1000).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 
 function Sensors() {
-  const { items, setItems, types, read } = useStore();
+  const { items, setItems, types, read, settings } = useStore();
   const [q, setQ] = useState(""), [sec, setSec] = useState("all"), [edit, setEdit] = useState<Item | null>(null), [limit, setLimit] = useState(25), [dupes, setDupes] = useState(false);
   /* Same ID used twice in one section is usually a typing slip. */
-  const twice = useMemo(() => { const c = new Map<string, number>(); items.forEach((i) => c.set(i.section + i.id, (c.get(i.section + i.id) ?? 0) + 1)); return new Set(items.filter((i) => c.get(i.section + i.id)! > 1).map((i) => i.uid)); }, [items]);
+  const twice = useMemo(() => { const c = new Map<string, number>(); items.filter((i) => i.section !== "net" /* one sensor can watch several links */).forEach((i) => c.set(i.section + i.id, (c.get(i.section + i.id) ?? 0) + 1)); return new Set(items.filter((i) => (c.get(i.section + i.id) ?? 0) > 1).map((i) => i.uid)); }, [items]);
   const list = items.filter((i) => (sec === "all" || i.section === sec) && (!dupes || twice.has(i.uid)) && `${i.label} ${i.place} ${i.id}`.toLowerCase().includes(q.toLowerCase()));
-  const blank: Item = { uid: "", section: sec === "all" ? "device" : (sec as Section), place: "", id: 0, label: "", type: "switch" };
+  const blank: Item = { uid: "", section: sec === "all" || sec === "net" ? "device" : (sec as Section), place: "", id: 0, label: "", type: "switch" };
   const remove = (i: Item) => { const before = items; setItems(items.filter((x) => x.uid !== i.uid)); toast(`Removed ${i.label}`, { actions: [{ label: "Undo", onClick: () => setItems(before) }] }); };
   return (
     <>
@@ -280,7 +287,7 @@ function Sensors() {
       )}
       <div className="mb-3 flex flex-wrap items-end gap-3">
         <SearchField aria-label="Search sensors" placeholder="Name, place or ID" value={q} onChange={(v: string) => { setQ(v); setLimit(25); }} className="w-full sm:w-72" />
-        <Select aria-label="Section" selectedKey={sec} onSelectionChange={(k) => { setSec(String(k)); setLimit(25); }}>{[["all", "All sections"], ...SECTION_KEYS.map((k) => [k, SECTIONS[k].label])].map(([k, l]) => <SelectItem key={k} id={k} textValue={l}>{l}</SelectItem>)}</Select>
+        <Select aria-label="Section" selectedKey={sec} onSelectionChange={(k) => { setSec(String(k)); setLimit(25); }}>{[["all", "All sections"], ...sectionsOf(settings).map((s) => [s.key, s.off ? `${s.label} (removed)` : s.label])].map(([k, l]) => <SelectItem key={k} id={k} textValue={l}>{l}</SelectItem>)}</Select>
         <span className="ms-auto self-center text-body-regular text-text-secondary tnum">{list.length} sensors</span>
       </div>
       <ul className="m-0 list-none p-0">
@@ -288,7 +295,7 @@ function Sensors() {
         {list.slice(0, limit).map((i) => (
           <li key={i.uid} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 border-t border-separator-border py-2 text-body-regular md:grid-cols-[minmax(0,1.3fr)_minmax(0,1.5fr)_140px_80px_120px_80px]">
             <span className="truncate text-body-medium">{i.label}</span>
-            <span className="col-start-1 truncate text-text-secondary md:col-auto">{i.place}<span className="md:hidden"> · ID {i.id}</span></span>
+            <span className="col-start-1 truncate text-text-secondary md:col-auto">{placeText(i) || "No location"}<span className="md:hidden"> · ID {i.id}</span></span>
             <span className="hidden truncate text-text-secondary md:block">{types.find((t) => t.key === i.type)?.label ?? i.type}</span>
             <span className="hidden items-center gap-1 tnum md:flex">{i.id}{twice.has(i.uid) && <RiAlertFill className="size-4" style={{ color: "var(--st-warn)" }} aria-label="ID used twice" />}</span>
             <span className="hidden md:block"><StatusText status={read(i).status} /></span>
@@ -301,13 +308,14 @@ function Sensors() {
       </ul>
       {!list.length && <p className="py-8 text-center text-body-regular text-text-secondary">{items.length ? "No sensors match. Clear the search or pick another section." : "No sensors yet. Add the first one above."}</p>}
       {list.length > limit && <Button className="mt-3" variant="secondary" onClick={() => setLimit(limit + 50)}>Show more</Button>}
-      {edit && <SensorForm item={edit} onClose={() => setEdit(null)} />}
+      {edit?.section === "net" && <NetLinkForm place={edit.place} onClose={() => setEdit(null)} />}
+      {edit && edit.section !== "net" && <SensorForm item={edit} onClose={() => setEdit(null)} />}
     </>
   );
 }
 
-function SensorForm({ item, onClose }: { item: Item; onClose: () => void }) {
-  const { items, setItems, types, dashboards, admin } = useStore();
+export function SensorForm({ item, onClose }: { item: Item; onClose: () => void }) {
+  const { items, setItems, types, dashboards, admin, settings } = useStore();
   const [d, setD] = useState(item), [id, setId] = useState(item.id ? String(item.id) : ""), [fresh, setFresh] = useState("");
   const found = admin!.found, known = found?.[id];
   const about = !id || !found ? "" : known ? `In PRTG: ${known.name}, ${known.device}.` : "PRTG has no sensor with this ID.";
@@ -316,11 +324,12 @@ function SensorForm({ item, onClose }: { item: Item; onClose: () => void }) {
   const [provider, setProvider] = useState(item.section === "wan" ? splitCircuit(item.place)[1] : "");
   const kind = kindOf(d.section), picked = at[kind], wan = d.section === "wan";
   /* Every dashboard's places are offered, so a new dashboard doesn't start from nothing. Links stay with their own. */
-  const places = placesOf(kind === "link" ? items : dashboards.flatMap((x) => x.items), kind);
-  const base = picked === "+" ? fresh.trim() : picked, place = wan && base ? circuitName(base, provider.trim()) : base;
+  const places = placesOf(kind === "link" ? items.filter((i) => i.section === "mw") : dashboards.flatMap((x) => x.items), kind);
+  const base = picked === "+" ? fresh.trim() : picked, place = wan ? (picked === "+" && !base ? "" : circuitName(base, provider.trim())) : base;
+  const blank = placeOptional(d.section) && !picked; /* a location is optional, a server or link is not */
   const label = { location: "Location", server: "Server", link: "Link" }[kind];
   const clash = items.find((i) => i.uid !== d.uid && i.section === d.section && i.id === Number(id));
-  const ok = d.label.trim() && Number(id) > 0 && place && (!wan || provider.trim());
+  const ok = d.label.trim() && Number(id) > 0 && (place || blank) && (!wan || provider.trim());
   const save = (e: FormEvent) => {
     e.preventDefault(); if (!ok) return;
     const next = { ...d, uid: d.uid || uid(), id: Number(id), label: d.label.trim(), place };
@@ -333,15 +342,15 @@ function SensorForm({ item, onClose }: { item: Item; onClose: () => void }) {
         <ModalHeader title={d.uid ? "Edit sensor" : "Add sensor"} />
         <ModalBody>
           <div className="grid gap-4 pb-1 sm:grid-cols-2">
-            <Input id="s-id" label="Sensor ID" isRequired inputMode="numeric" value={id} onChange={(v: string) => setId(v.replace(/\D/g, ""))} hint={[about, clash && `Also used by ${clash.label} (${clash.place}).`].filter(Boolean).join(" ") || undefined} />
+            <Input id="s-id" label="Sensor ID" isRequired inputMode="numeric" value={id} onChange={(v: string) => setId(v.replace(/\D/g, ""))} hint={[about, clash && `Also used by ${clash.label}${placeText(clash) && ` (${placeText(clash)})`}.`].filter(Boolean).join(" ") || undefined} />
             <Input id="s-name" label="Name" isRequired value={d.label} onChange={(v: string) => setD({ ...d, label: v })} />
-            <Pick label="Section" value={d.section} onChange={(v) => setD({ ...d, section: v as Section, type: v === "dns" ? "dns" : d.type })} options={SECTION_KEYS.map((k) => [k, SECTIONS[k].label])} />
+            <Pick label="Section" value={d.section} onChange={(v) => setD({ ...d, section: v as Section, type: v === "dns" ? "dns" : d.type })} options={sectionsOf(settings).filter((s) => s.key !== "net" && (!s.off || s.key === item.section)).map((s) => [s.key, s.label])} />
             <Pick label="Sensor type" value={d.type} onChange={(v) => setD({ ...d, type: v })} options={types.map((t) => [t.key, t.label])} />
-            {d.type === "dns" && <Input id="s-host" label="DNS name it looks up" placeholder="www.example.com" value={d.host ?? ""} onChange={(v: string) => setD({ ...d, host: v.trim() })} hint="Shown in the DNS resolution section." />}
-            <Pick label={label} value={picked} onChange={(v) => setAt({ ...at, [kind]: v })} options={[...places.map((p) => [p, p] as [string, string]), ...(kind === "link" ? [] : [["+", `New ${label.toLowerCase()}…`] as [string, string]])]} />
+            {d.type === "dns" && <Input id="s-host" label="DNS name it looks up" placeholder="www.example.com" value={d.host ?? ""} onChange={(v: string) => setD({ ...d, host: v.trim() })} hint="Shown in the DNS Resolution section." />}
+            <Pick label={label} value={blank ? "-" : picked} onChange={(v) => setAt({ ...at, [kind]: v === "-" ? "" : v })} options={[...(kind === "location" ? [["-", "No location"] as [string, string]] : []), ...places.map((p) => [p, p] as [string, string]), ...(kind === "link" ? [] : [["+", `New ${label.toLowerCase()}…`] as [string, string]])]} />
             {picked === "+" && <Input id="s-place" label={`New ${label.toLowerCase()}`} value={fresh} onChange={setFresh} />}
             {wan && <Input id="s-isp" label="Provider" isRequired placeholder="Provider A Fiber" value={provider} onChange={setProvider} />}
-            {kind === "link" && <p className="m-0 text-body-2-regular text-text-secondary sm:col-span-2">This adds a sensor to a link that exists. To make a new link, go to Locations, choose Microwave links, then Add link.</p>}
+            {kind === "link" && <p className="m-0 text-body-2-regular text-text-secondary sm:col-span-2">This adds a sensor to a link that exists. To make a new link, open Microwave Links in this dashboard’s menu, then choose Add link.</p>}
           </div>
         </ModalBody>
         <ModalFooter><Button variant="secondary" onClick={onClose}>Cancel</Button><Button type="submit" disabled={!ok}>{d.uid ? "Save" : "Add sensor"}</Button></ModalFooter>
@@ -350,21 +359,27 @@ function SensorForm({ item, onClose }: { item: Item; onClose: () => void }) {
   );
 }
 
-type View = PlaceKind | "circuit";
-const VIEWS: Record<View, string> = { location: "Locations", link: "Microwave links", circuit: "Internet circuits", server: "Servers" };
+const NEW: Item = { uid: "", section: "device", place: "", id: 0, label: "", type: "switch" };
+type View = Exclude<PlaceKind, "server"> | "circuit";
+const VIEWS: Record<View, { title: string; text: string }> = {
+  location: { title: "Locations", text: "The places on this dashboard. Every section shares them: rename a location once and it changes everywhere. Give two locations the same name to join them." },
+  link: { title: "Microwave Links", text: "The radio links between two sites. A link is Up only when the radios at both ends are Up." },
+  circuit: { title: "Internet Circuits", text: "The internet connections on this dashboard. Each is a location and a provider, with its traffic and ping sensors." },
+};
 
-function Places() {
-  const { items, setItems } = useStore();
-  const [view, setView] = useState<View>("location"), [edit, setEdit] = useState<string | null>(null), [name, setName] = useState("");
+function Places({ view }: { view: View }) {
+  const [add, setAdd] = useState<Item | null>(null);
+  const { items, setItems, settings } = useStore();
+  const [edit, setEdit] = useState<string | null>(null), [name, setName] = useState("");
   const [link, setLink] = useState<{ a: string; ai: string; b: string; bi: string } | null>(null);
   const [gone, setGone] = useState<string | null>(null);
   const [newSite, setNewSite] = useState<{ a?: boolean; b?: boolean }>({});
   const sites = placesOf(items, "location");
   const linked = !!link?.a && !!link.b && groupBy(items.filter((i) => i.section === "mw")).some((g) => [link.a.trim(), link.b.trim()].every((s) => g.list.some((i) => i.label === s)));
-  const inView = (i: Item, place: string) => (view === "location" ? locationsIn(i).includes(place) : view === "circuit" ? i.section === "wan" && i.place === place : kindOf(i.section) === view && i.place === place);
-  const names = view === "circuit" ? groupBy(items.filter((i) => i.section === "wan")).map((g) => g.place) : placesOf(items, view);
+  const inView = (i: Item, place: string) => (view === "location" ? locationsIn(i).includes(place) : view === "circuit" ? i.section === "wan" && i.place === place : i.section !== "net" && kindOf(i.section) === view && i.place === place);
+  const names = view === "circuit" ? groupBy(items.filter((i) => i.section === "wan")).map((g) => g.place) : placesOf(items.filter((i) => i.section !== "net"), view);
   const groups = names.map((place) => ({ place, list: items.filter((i) => inView(i, place)) }));
-  const usedIn = (list: Item[]) => SECTION_KEYS.map((k) => [k, list.filter((i) => i.section === k).length] as const).filter(([, n]) => n).map(([k, n]) => `${SECTIONS[k].label} ${n}`).join(", ");
+  const usedIn = (list: Item[]) => sectionsOf(settings).map((s) => [s.label, list.filter((i) => i.section === s.key).length] as const).filter(([, n]) => n).map(([l, n]) => `${l} ${n}`).join(", ");
   const to = name.trim(), joins = !!edit && to !== edit && names.includes(to);
   /* A link needs two different ends. */
   const loop = !!edit && view === "location" && joins && groupBy(items.filter((i) => i.section === "mw")).some((g) => g.list.some((i) => i.label === edit) && g.list.some((i) => i.label === to));
@@ -375,10 +390,11 @@ function Places() {
   };
   return (
     <>
-      <Head title="Locations" text="The places, links, circuits and servers on this dashboard. A location is shared by every section: rename it once and it changes everywhere. Give two locations the same name to join them."
-        action={view === "link" ? <Button leadingIcon={RiAddLine} onClick={() => { setNewSite({}); setLink({ a: "", ai: "", b: "", bi: "" }); }}>Add link</Button> : undefined} />
-      <Pick label="Show" className="mb-3 w-full sm:w-64" value={view} onChange={(v) => { setView(v as View); setEdit(null); }} options={Object.entries(VIEWS)} />
-      {view === "link" && <p className="m-0 mb-3 text-body-regular text-text-secondary">A link is Up only when the radios at both ends are Up.</p>}
+      <Head title={VIEWS[view].title} text={VIEWS[view].text}
+        action={view === "link" ? <Button leadingIcon={RiAddLine} onClick={() => { setNewSite({}); setLink({ a: "", ai: "", b: "", bi: "" }); }}>Add link</Button> : view === "circuit" ? <Button leadingIcon={RiAddLine} onClick={() => setAdd({ ...NEW, section: "wan", type: "traffic" })}>Add circuit sensor</Button> : undefined} />
+      {view !== "location" && <SectionHighlights section={view === "link" ? "mw" : "wan"} />}
+      {view === "link" && <MapEditor onOpen={() => {}} />}
+      {add && <SensorForm item={add} onClose={() => setAdd(null)} />}
       <ul className="m-0 list-none p-0">
         {groups.map(({ place, list }) => (
           <li key={place} className="flex flex-wrap items-center gap-3 border-t border-separator-border py-2.5">
@@ -386,7 +402,7 @@ function Places() {
               <form className="flex flex-1 flex-wrap items-center gap-2" onSubmit={(e) => { e.preventDefault(); rename(); }}><Input id="rename" aria-label="Name" value={name} onChange={setName} autoFocus className="flex-1 basis-48" /><Button size="small" type="submit" disabled={!to || loop}>{joins ? "Join" : "Save"}</Button><Button size="small" variant="secondary" onClick={() => setEdit(null)}>Cancel</Button>{joins && <span role="status" className="basis-full text-body-2-regular text-text-secondary">{loop ? `${edit} and ${to} are linked to each other, so they can’t be one location.` : `${to} exists already. Saving joins the two.`}</span>}</form>
             ) : (
               <>
-                <span className="min-w-0 flex-1 basis-40"><span className="block truncate text-body-medium">{place}</span><span className="block truncate text-body-2-regular text-text-secondary">{view === "link" ? list.map((i) => `${i.label} ${i.id}`).join(", ") : usedIn(list)}</span></span>
+                <span className="min-w-0 flex-1 basis-40"><span className="block truncate text-body-medium">{place.replace(/^– /, "")}</span><span className="block truncate text-body-2-regular text-text-secondary">{view === "link" ? list.map((i) => `${i.label} ${i.id}`).join(", ") : usedIn(list)}</span></span>
                 <Button size="small" variant="secondary" onClick={() => { setEdit(place); setName(place); }}>Rename</Button>
                 <Button size="small" variant="secondary" iconOnly leadingIcon={RiDeleteBinLine} aria-label={`Remove ${place}`} onClick={() => setGone(place)} />
               </>
@@ -395,7 +411,7 @@ function Places() {
         ))}
       </ul>
       {!groups.length && <p className="py-6 text-center text-body-regular text-text-secondary">Nothing here yet.</p>}
-      {view !== "link" && <p className="mt-3 text-body-regular text-text-secondary">To add {view === "circuit" ? "a circuit, add a sensor in the Internet circuits section" : `a ${view}, add a sensor and choose “New ${view}…”`}.</p>}
+      {view === "location" && <p className="mt-3 text-body-regular text-text-secondary">To add a location, add a sensor under Sensors and choose “New location…”.</p>}
       {gone && (
         <Modal isOpen onOpenChange={(o: boolean) => !o && setGone(null)} size="sm" role="alertdialog">
           <ModalHeader title={`Remove ${gone}?`} description={view === "location" ? "Its sensors, circuits and microwave links leave this dashboard. Nothing changes in PRTG." : "Its sensors leave this dashboard. Nothing changes in PRTG."} />
@@ -454,7 +470,7 @@ function Types() {
   );
 }
 
-function FilePick({ id, label, accept, file, onPick }: { id: string; label: string; accept: string; file: File | null; onPick: (f: File | null) => void }) {
+export function FilePick({ id, label, accept, file, onPick }: { id: string; label: string; accept: string; file: File | null; onPick: (f: File | null) => void }) {
   return (
     <div>
       <span className="mb-1 block text-body-medium">{label}</span>
@@ -584,8 +600,8 @@ function Tiles() {
     <div className="max-w-2xl">
       <Head title="Display" text="How often this dashboard updates, and which summaries it shows at the top right. Changes here apply right away." />
       <Pick label="Check PRTG every" className="mb-5 w-full sm:w-72" value={settings.refresh} onChange={(v) => setSettings({ ...settings, refresh: v })} options={[["30", "30 seconds"], ["60", "1 minute"], ["120", "2 minutes"], ["300", "5 minutes"]]} />
-      <SwitchRow title="This dashboard’s sensors" text="Counts only the sensors listed on this dashboard." on={settings.showSummary} onChange={(v) => setSettings({ ...settings, showSummary: v })} />
-      <SwitchRow title="All PRTG sensors" text="Counts every sensor on the PRTG server, listed here or not." on={settings.showAll} onChange={(v) => setSettings({ ...settings, showAll: v })} />
+      <SwitchRow title="This Dashboard’s Sensors" text="Counts only the sensors listed on this dashboard." on={settings.showSummary} onChange={(v) => setSettings({ ...settings, showSummary: v })} />
+      <SwitchRow title="All PRTG Sensors" text="Counts every sensor on the PRTG server, listed here or not." on={settings.showAll} onChange={(v) => setSettings({ ...settings, showAll: v })} />
     </div>
   );
 }

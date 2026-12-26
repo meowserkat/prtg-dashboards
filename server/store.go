@@ -16,33 +16,46 @@ import (
 )
 
 type Item struct {
-	UID     string `json:"uid"`
-	Section string `json:"section"`
-	Place   string `json:"place"`
-	ID      int    `json:"id"`
-	Label   string `json:"label"`
-	Type    string `json:"type"`
-	End     string `json:"end,omitempty"`
-	Host    string `json:"host,omitempty"`
+	UID     string   `json:"uid"`
+	Section string   `json:"section"`
+	Place   string   `json:"place"`
+	ID      int      `json:"id"`
+	Label   string   `json:"label"`
+	Type    string   `json:"type"`
+	End     string   `json:"end,omitempty"`
+	Host    string   `json:"host,omitempty"`
+	Sites   []string `json:"sites,omitempty"` // Network Map: the location of each end
 }
 type SensorType struct {
 	Key   string `json:"key"`
 	Label string `json:"label"`
 }
+
+// Section is one the admin made, or a built-in one that was renamed or removed.
+type Section struct {
+	Key    string   `json:"key"`
+	Label  string   `json:"label"`
+	Layout string   `json:"layout,omitempty"`
+	Off    bool     `json:"off,omitempty"`
+	Quiet  []string `json:"quiet,omitempty"` // states that don't highlight the tile
+}
 type Dashboard struct {
-	ID          string       `json:"id"`
-	Page        string       `json:"page"`
-	Title       string       `json:"title"`
-	Subtitle    string       `json:"subtitle"`
-	Refresh     string       `json:"refresh"`
-	Banner      bool         `json:"banner"`
-	Sound       bool         `json:"sound"`
-	Warnings    bool         `json:"warnings"`
-	Hold        string       `json:"hold"`
-	ShowAll     bool         `json:"showAll"`
-	ShowSummary bool         `json:"showSummary"`
-	Items       []Item       `json:"items"`
-	Types       []SensorType `json:"types"`
+	ID          string                           `json:"id"`
+	Page        string                           `json:"page"`
+	Title       string                           `json:"title"`
+	Subtitle    string                           `json:"subtitle"`
+	Refresh     string                           `json:"refresh"`
+	Banner      bool                             `json:"banner"`
+	Sound       bool                             `json:"sound"`
+	Warnings    bool                             `json:"warnings"`
+	Hold        string                           `json:"hold"`
+	ShowAll     bool                             `json:"showAll"`
+	ShowSummary bool                             `json:"showSummary"`
+	Sections    []Section                        `json:"sections,omitempty"`
+	Spots       map[string]map[string][2]float64 `json:"spots,omitempty"` // where the admin put the points of each map
+	Tiles       map[string][4]int                `json:"tiles,omitempty"` // where the admin put the tiles: x, y, width, height
+	Items       []Item                           `json:"items"`
+	Types       []SensorType                     `json:"types"`
 }
 
 // Certs holds the app's own root and server certificate, and optionally one
@@ -76,7 +89,7 @@ type Store struct {
 //go:embed seed.json
 var seedJSON []byte
 
-var sections = []string{"device", "mw", "wan", "ap", "ups", "scada", "dc", "dns"}
+var sections = []string{"device", "mw", "net", "wan", "ap", "ups", "scada", "dc", "dns"}
 
 // starting is the first dashboard, filled with made-up sample sensors.
 func starting() (Dashboard, error) {
@@ -211,6 +224,43 @@ func checkDashboards(l []Dashboard) error {
 		if d.Types == nil {
 			d.Types = []SensorType{}
 		}
+		known := slices.Clone(sections)
+		if len(d.Sections) > 60 {
+			return errors.New("A dashboard can have up to 60 sections.")
+		}
+		if len(d.Tiles) > 100 {
+			return errors.New("The arrangement of the tiles isn’t valid.")
+		}
+		for key, s := range d.Tiles {
+			if !idRE.MatchString(key) || s[0] < 0 || s[1] < 0 || s[1] > 20000 || s[2] < 1 || s[0]+s[2] > 48 || s[3] < 1 || s[3] > 1000 {
+				return errors.New("The arrangement of the tiles isn’t valid.")
+			}
+		}
+		for name, at := range d.Spots {
+			if (name != "mw" && name != "net") || len(at) > 2000 {
+				return errors.New("The arrangement of a map isn’t valid.")
+			}
+			for point, p := range at {
+				if len(point) > 480 || p[0] < 0 || p[0] > 760 || p[1] < 0 || p[1] > 345 {
+					return errors.New("The arrangement of a map isn’t valid.")
+				}
+			}
+		}
+		seen := map[string]bool{}
+		for k := range d.Sections {
+			s := &d.Sections[k]
+			var ok bool
+			if s.Label, ok = tidy(s.Label, 40); !ok || s.Label == "" || !idRE.MatchString(s.Key) || seen[s.Key] || !slices.Contains([]string{"", "grid", "list"}, s.Layout) {
+				return errors.New("A section has an invalid name.")
+			}
+			for _, q := range s.Quiet {
+				if len(s.Quiet) > 4 || !slices.Contains([]string{"down", "warn", "unusual", "pause"}, q) {
+					return errors.New("A section has a highlight that isn’t one of the choices.")
+				}
+			}
+			seen[s.Key] = true
+			known = append(known, s.Key)
+		}
 		uids := map[string]bool{}
 		for k := range d.Items {
 			it := &d.Items[k]
@@ -218,7 +268,13 @@ func checkDashboards(l []Dashboard) error {
 			it.Place, p = tidy(it.Place, 120)
 			it.Label, n = tidy(it.Label, 120)
 			it.Host, h = tidy(it.Host, 253)
-			if !p || !n || !h || it.Place == "" || it.Label == "" || it.ID < 1 || !idRE.MatchString(it.UID) || uids[it.UID] || !slices.Contains(sections, it.Section) || len(it.Type) > 60 || !slices.Contains([]string{"", "A", "B"}, it.End) {
+			s := len(it.Sites) == 0 || len(it.Sites) == 2
+			for n := range it.Sites {
+				var ok bool
+				it.Sites[n], ok = tidy(it.Sites[n], 120)
+				s = s && ok
+			}
+			if !s || !p || !n || !h || (it.Place == "" && slices.Contains([]string{"mw", "net", "dc", "dns"}, it.Section)) || it.Label == "" || it.ID < 1 || !idRE.MatchString(it.UID) || uids[it.UID] || !slices.Contains(known, it.Section) || len(it.Type) > 60 || !slices.Contains([]string{"", "A", "B"}, it.End) {
 				return fmt.Errorf("The sensor “%s” (ID %d) on %s isn’t valid.", it.Label, it.ID, d.Title)
 			}
 			uids[it.UID] = true

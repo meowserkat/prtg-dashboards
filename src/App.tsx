@@ -5,7 +5,7 @@ import { Toaster } from "@/components/base/toast/toast";
 import { AdminPage } from "./Admin";
 import { useAlerts, useSound, type Alert } from "./alerts";
 import { Dashboard } from "./Dashboard";
-import { BoardStore, clock, useBoard, useStore, zone, type Link } from "./store";
+import { BoardStore, clock, placeText, useBoard, useStore, zone, type Link } from "./store";
 
 const path = location.pathname;
 const isAdmin = /^\/admin(\.html)?\/?$/.test(path);
@@ -34,15 +34,15 @@ function Board({ link, now, theme }: { link: Link; now: number; theme: ReactNode
   const sound = useSound(settings.sound, rings);
   const lost = link.state === "server" ? "No connection to the dashboard server" : "No connection to PRTG";
   return (
-    <>
-      <header className="flex flex-wrap items-center gap-x-5 gap-y-2 px-5 pt-3 pb-1">
+    <div className="screen">
+      <header className="flex flex-wrap items-center gap-x-5 gap-y-2 px-5 pt-2">
         <div className="me-auto max-w-full"><strong className="block text-title-3-semibold break-words">{settings.title}</strong>{settings.subtitle && <span className="block text-body-2-regular text-text-secondary break-words">{settings.subtitle}</span>}</div>
         {sound.blocked && <Button size="small" variant="secondary" leadingIcon={RiVolumeUpLine} onClick={sound.allow}>Allow sound</Button>}
         <div className="flex items-center gap-2 text-body-2-regular text-text-secondary tnum">
           <span className="size-2 rounded-full" style={{ background: ok ? "var(--st-up)" : "var(--st-down)" }} aria-hidden />{ok ? "PRTG connected" : lost}, {ok ? "refresh" : "retry"} in {link.left} s
           <Button size="small" variant="secondary" iconOnly leadingIcon={RiRefreshLine} aria-label="Refresh now" onClick={() => void link.refresh()} />
         </div>
-        <time className="text-title-1-semibold tnum">{clock(time)}<span className="ms-3 text-body-regular text-text-secondary">{time.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })}, {zone(time)}</span></time>
+        <time className="text-title-1-semibold tnum">{clock(time, true)}<span className="ms-3 text-body-regular text-text-secondary">{time.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })}, {zone(time)}</span></time>
         {theme}
       </header>
       {!ok && ever && (
@@ -50,13 +50,13 @@ function Board({ link, now, theme }: { link: Link; now: number; theme: ReactNode
       )}
       {settings.banner && alerts.length > 0 && <Banner alerts={alerts} onDismiss={dismiss} />}
       {ever || !items.length ? <Dashboard /> : <Note title="Waiting for PRTG" text="There are no readings yet. If this stays, check the PRTG server settings on the admin page." />}
-    </>
+    </div>
   );
 }
 
 function Banner({ alerts, onDismiss }: { alerts: Alert[]; onDismiss: () => void }) {
   const [{ item, r, over }] = alerts, rest = alerts.length - 1;
-  const what = item.type === "dns" ? `${item.host || `DNS on ${item.place}`} ` : `${item.place} ${item.label} `;
+  const what = item.type === "dns" ? `${item.host || `DNS on ${item.place}`} ` : `${placeText(item)} ${item.label} `.trimStart();
   const state = over ? (item.type === "dns" ? "is resolving again" : "is back up") : r.status === "down" ? (item.type === "dns" ? "is not resolving" : "is down") : r.status === "warn" ? "has a warning" : "is unusual";
   return (
     <div role="alert" className="outage mx-3 mt-2 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl px-5 py-3" data-over={over || undefined}>

@@ -95,7 +95,7 @@ func makeRoot(now time.Time) (pemText, key string, err error) {
 		nets = append(nets, &net.IPNet{IP: ip, Mask: net.CIDRMask(len(ip)*8, len(ip)*8)})
 	}
 	t := &x509.Certificate{
-		SerialNumber: serial(), Subject: pkix.Name{CommonName: "PRTG Dashboards on " + dns[min(1, len(dns)-1)]},
+		SerialNumber: serial(), Subject: pkix.Name{CommonName: rootPrefix + dns[min(1, len(dns)-1)]},
 		NotBefore: now.Add(-time.Hour), NotAfter: now.Add(rootLife),
 		IsCA: true, BasicConstraintsValid: true, MaxPathLenZero: true, KeyUsage: x509.KeyUsageCertSign | x509.KeyUsageCRLSign,
 		PermittedDNSDomainsCritical: true, PermittedDNSDomains: dns, PermittedIPRanges: nets,
@@ -106,6 +106,43 @@ func makeRoot(now time.Time) (pemText, key string, err error) {
 	}
 	key, err = sealKey(k)
 	return pemCert(der), key, err
+}
+
+const rootPrefix = "PRTG Dashboards on "
+
+func rootName(c Certs) string {
+	root, err := parse(c.RootPEM)
+	if err != nil {
+		return ""
+	}
+	return root.Subject.CommonName
+}
+
+// ownRoot says whether a saved root certificate is like the ones makeRoot
+// makes: limited to this computer's name and single addresses, with its key.
+func ownRoot(c Certs) bool {
+	root, err := parse(c.RootPEM)
+	if err != nil || !strings.HasPrefix(root.Subject.CommonName, rootPrefix) || !root.IsCA || !root.MaxPathLenZero || !root.PermittedDNSDomainsCritical || len(root.PermittedDNSDomains) == 0 || len(root.PermittedIPRanges) == 0 {
+		return false
+	}
+	if _, err := pair(c.RootPEM, c.RootKey); err != nil {
+		return false
+	}
+	mine, _ := names()
+	host := func(n string) string { h, _, _ := strings.Cut(n, "."); return h }
+	for _, n := range root.PermittedDNSDomains { // the network part of the name can change, as on a laptop
+		if !slices.ContainsFunc(mine, func(m string) bool {
+			return n == m || strings.Contains(n, ".") && host(n) == host(m) && host(m) != "localhost"
+		}) {
+			return false
+		}
+	}
+	for _, r := range root.PermittedIPRanges {
+		if ones, bits := r.Mask.Size(); ones != bits || bits == 0 {
+			return false
+		}
+	}
+	return true
 }
 
 func allowed(root *x509.Certificate) (dns []string, ips []net.IP) {

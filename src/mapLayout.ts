@@ -4,8 +4,8 @@
  * sites with a single link move first because they are free to go anywhere. */
 export type Pt = [number, number];
 export type Label = { x: number; y: number; anchor: "start" | "middle" | "end" };
-type Pos = Record<string, Pt>;
-type Edge = [string, string];
+export type Pos = Record<string, Pt>;
+export type Edge = [string, string];
 type Box = [number, number, number, number];
 export const W = 760, H = 345;
 const CLEAR = 28; /* least distance between a site and a link that isn't its own */
@@ -76,7 +76,7 @@ export function placeLabels(pos: Pos, edges: Edge[], font: number) {
 }
 
 /** Broken rules, worst first. 0 means the map is clean. */
-export function faults(pos: Pos, edges: Edge[], stop = Infinity, withNames = true) {
+export function faults(pos: Pos, edges: Edge[], stop = Infinity, withNames = true, font = FONT) {
   let c = 1000 * countCrossings(pos, edges);
   if (c >= stop) return c;
   const names = Object.keys(pos);
@@ -85,12 +85,12 @@ export function faults(pos: Pos, edges: Edge[], stop = Infinity, withNames = tru
     for (const m of names.slice(i + 1)) { const d = Math.hypot(pos[n][0] - pos[m][0], pos[n][1] - pos[m][1]); if (d < 45) c += 100 + 5 * (45 - d); }
   });
   if (c >= stop || !withNames) return c; /* already worse than the best spot, so skip the slow part */
-  return c + 60 * placeLabels(pos, edges, FONT).clashes;
+  return c + 60 * placeLabels(pos, edges, font).clashes;
 }
 /** Tie-breaker between clean spots: links of a similar, short length. */
 const reach = (n: string, pos: Pos, edges: Edge[]) => edges.reduce((c, [a, b]) => (a === n || b === n ? c + Math.abs(Math.hypot(pos[a][0] - pos[b][0], pos[a][1] - pos[b][1]) - 120) * 0.05 : c), 0);
 
-const GRID: Pt[] = [];
+export const GRID: Pt[] = [];
 for (let y = 30; y <= H - 40; y += 29) for (let x = 40; x <= W - 40; x += 34) GRID.push([x, y]);
 
 export function layout(edges: Edge[]): Pos {
@@ -142,6 +142,20 @@ export function layout(edges: Edge[]): Pos {
       if (now < low) { low = now; best = { ...pos }; }
     }
     Object.assign(pos, best);
+  }
+  return pos;
+}
+
+/** Keeps the points the admin placed and finds a free spot for each new one. */
+export function settle(saved: Pos, edges: Edge[], font = FONT): Pos {
+  const names = [...new Set(edges.flat())], pos: Pos = {};
+  for (const n of names) if (saved[n]) pos[n] = saved[n];
+  for (const n of names) {
+    if (pos[n]) continue;
+    let low = Infinity, at: Pt = [W / 2, H / 2];
+    const own = edges.filter(([a, b]) => (a === n || pos[a]) && (b === n || pos[b]));
+    for (const g of GRID) { pos[n] = g; const near = reach(n, pos, own), c = faults(pos, own, low - near, true, font) + near; if (c < low) { low = c; at = g; } }
+    pos[n] = at;
   }
   return pos;
 }
