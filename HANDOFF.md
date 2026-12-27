@@ -5,7 +5,7 @@
 Written 2026-12-26 for version 0.0.25. [README.md](README.md) covers building and testing, and [CHANGELOG.md](CHANGELOG.md) covers every version. This file covers why things are the way they are, where the work stands and what is left.
 
 **Goal:** live dashboards from a PRTG server's API, as one Windows program that installs on a computer other than the PRTG server. The dashboards are open to the network, and only the admin page needs a password.
-**Repo:** `meowserkat/claude-projects`, folder `prtg-dashboards/`.
+**Repo:** `meowserkat/prtg-dashboards` (public).
 
 ## Current status
 
