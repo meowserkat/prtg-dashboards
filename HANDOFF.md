@@ -14,6 +14,7 @@ Updated 2026-12-27 for version 0.0.29. [README.md](README.md) covers building an
 - 0.0.29 was built and tested on Windows: all 197 browser checks pass, and every Go test except `TestClaimFolder`, which sets a folder's owner and was refused without administrator rights. It has not been run as administrator. `test/run.sh` runs on Windows as it is, but has not been run on Linux since it was changed for that.
 - **Not confirmed:** the Wine installer checks since 0.0.25, a real change of IP address, building it on Linux after the build scripts changed, and installing on a computer in a domain with a "Log on as a service" policy.
 - There is no GitHub Actions workflow and no GitHub release for this project. Installers are built with `build.sh` and are not in the repository.
+- **This repository is the only source.** The earlier private copy with real names is retired. The repository is public, so keep real names, addresses and dashboard exports out of it, and check for them before every push. `out/` is git-ignored.
 - **The data here is made up.** `server/seed.json` holds invented sites and sensors. It fills the first dashboard of a new install only, so installing over an existing version keeps that computer's own settings.
 
 ## Architecture decisions
@@ -61,5 +62,4 @@ Updated 2026-12-27 for version 0.0.29. [README.md](README.md) covers building an
 3. Correct the four entries whose sensor IDs PRTG could not find. They are on the Sensors page.
 4. Merge locations that are listed twice under different spellings. On the Locations page, rename one to the exact name of the other, and the app joins them.
 5. Decide whether this repository should stay public.
-6. Bring the changes since 0.0.25 into the private copy before building from it again, or the next installer brings back the old bare address.
-7. Decide whether each new version should be pushed here. The app is developed in a private copy with real names, so every push needs the made-up sample data and a check for private details first.
+6. Export all dashboards on the real computer (Admin > Export and Import) and keep the file somewhere private. A fresh install only has the made-up sample data.
