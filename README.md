@@ -27,6 +27,8 @@ SHOTS=/tmp/shots test/run.sh       # browser test against a simulated PRTG serve
 installer/test.sh out/PRTG-Dashboards-Setup-<version>.exe    # install, upgrade and uninstall in Wine
 ```
 
+The first two also run in Git Bash on Windows, where the browser test needs Python and Chrome or Edge. `TestClaimFolder` needs administrator rights there. The Wine test is for Linux only.
+
 ## Layout
 
 | Folder | What it holds |
@@ -34,6 +36,6 @@ installer/test.sh out/PRTG-Dashboards-Setup-<version>.exe    # install, upgrade 
 | `src/` | Dashboards and admin page (React) |
 | `server/` | The Windows service (Go), and `seed.json`, the made-up sensors the first dashboard starts with |
 | `installer/` | NSIS installer |
-| `test/` | Simulated PRTG server and browser test |
+| `test/` | Simulated PRTG server, browser test, and `logic.mjs` for the map and problems tile rules |
 
 Every change raises the 0.0.x version in `package.json` and adds an entry to `src/changelog.json` and [CHANGELOG.md](CHANGELOG.md).

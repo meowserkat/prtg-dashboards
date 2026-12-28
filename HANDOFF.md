@@ -2,17 +2,17 @@
 
 > Moved to `meowserkat/prtg-dashboards`. The project is now the repository root; any `prtg-dashboards/` paths and `claude-projects` references below are from before the move.
 
-Written 2026-12-26 for version 0.0.25. [README.md](README.md) covers building and testing, and [CHANGELOG.md](CHANGELOG.md) covers every version. This file covers why things are the way they are, where the work stands and what is left.
+Updated 2026-12-27 for version 0.0.26. [README.md](README.md) covers building and testing, and [CHANGELOG.md](CHANGELOG.md) covers every version. This file covers why things are the way they are, where the work stands and what is left.
 
 **Goal:** live dashboards from a PRTG server's API, as one Windows program that installs on a computer other than the PRTG server. The dashboards are open to the network, and only the admin page needs a password.
 **Repo:** `meowserkat/prtg-dashboards` (public).
 
 ## Current status
 
-- **0.0.25 is the current version**, and is on `main` (merge commit `b842756`).
-- 0.0.24 and then 0.0.25 were installed on a real Windows computer with a live PRTG server, and work as expected.
-- 0.0.25 was built and tested on Windows: all 174 browser checks pass, and every Go test except `TestClaimFolder`, which sets a folder's owner and was refused without administrator rights. It has not been run as administrator.
-- **Not confirmed:** the Wine installer checks on 0.0.25, building it on Linux after the build scripts changed, and installing on a computer in a domain with a "Log on as a service" policy.
+- **0.0.26 is the current version.** It fixes what a full audit found; see the changelog.
+- 0.0.24 and then 0.0.25 were installed on a real Windows computer with a live PRTG server, and work as expected. 0.0.26 has not been installed there yet.
+- 0.0.26 was built and tested on Windows: all 179 browser checks pass, and every Go test except `TestClaimFolder`, which sets a folder's owner and was refused without administrator rights. It has not been run as administrator. `test/run.sh` runs on Windows as it is, but has not been run on Linux since it was changed for that.
+- **Not confirmed:** the Wine installer checks since 0.0.25, a real change of IP address, building it on Linux after the build scripts changed, and installing on a computer in a domain with a "Log on as a service" policy.
 - There is no GitHub Actions workflow and no GitHub release for this project. Installers are built with `build.sh` and are not in the repository.
 - **The data here is made up.** `server/seed.json` holds invented sites and sensors. It fills the first dashboard of a new install only, so installing over an existing version keeps that computer's own settings.
 
@@ -25,7 +25,7 @@ Written 2026-12-26 for version 0.0.25. [README.md](README.md) covers building an
 | The server talks to PRTG, never the browser | The API key stays on the server, encrypted with Windows DPAPI. It is sent as a Bearer header, and goes in the web address only if you turn that on for an older PRTG version. |
 | The bare address shows a plain page | It names neither the app nor any dashboard, and the API refuses a request without a dashboard's name. Dashboards are still open to anyone who has or guesses the address, and `/admin` can still be found. |
 | HTTPS only, with no HTTP redirect | The port is chosen at install and can be changed on the admin page. |
-| Self-signed certificate lasts 47 days and renews 7 days early | It is signed by the app's own root certificate, which lasts 10 years. Trust the root once and renewals raise no warning. An uploaded certificate replaces it. |
+| Self-signed certificate lasts 47 days and renews 7 days early | It is signed by the app's own root certificate, which lasts 10 years. Trust the root once and renewals raise no warning. An uploaded certificate replaces it. The root only covers this computer's names and addresses, so after a change of its main IP address, running the installer makes a new root, which other computers have to trust again. |
 | Several dashboards, one `/admin` page | Each dashboard has its own address, sensors, sections, alerts and layout. The dashboards have no link to `/admin`, on purpose. |
 | Settings live in one JSON file in `ProgramData` | Each save replaces the file in one step and keeps the previous one. A revision number catches two people editing at once. |
 | The server checks everything that is saved | A new dashboard field has to be added in `src/store.tsx`, `server/store.go` (struct and `checkDashboards`) and `src/transferFile.ts`, or export and import drops it. |
@@ -59,5 +59,5 @@ Written 2026-12-26 for version 0.0.25. [README.md](README.md) covers building an
 3. Correct the four entries whose sensor IDs PRTG could not find. They are on the Sensors page.
 4. Merge locations that are listed twice under different spellings. On the Locations page, rename one to the exact name of the other, and the app joins them.
 5. Decide whether this repository should stay public.
-6. Bring the 0.0.25 changes into the private copy before building from it again, or the next installer brings back the old bare address.
+6. Bring the 0.0.25 and 0.0.26 changes into the private copy before building from it again, or the next installer brings back the old bare address.
 7. Decide whether each new version should be pushed here. The app is developed in a private copy with real names, so every push needs the made-up sample data and a check for private details first.

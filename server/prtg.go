@@ -8,7 +8,6 @@ import (
 	"crypto/x509"
 	"encoding/hex"
 	"encoding/json"
-	"encoding/xml"
 	"errors"
 	"fmt"
 	"html"
@@ -449,19 +448,4 @@ func (p *pairs) UnmarshalJSON(b []byte) error {
 		}{t.(string), v})
 	}
 	return nil
-}
-
-// Property reads one setting of a sensor, or "" if PRTG won't say.
-func (p *PRTG) Property(ctx context.Context, id int, name string) string {
-	b, err := p.get(ctx, "/api/getobjectproperty.htm", url.Values{"id": {strconv.Itoa(id)}, "name": {name}, "show": {"nohtmlencode"}})
-	if err != nil {
-		return ""
-	}
-	var x struct {
-		Result string `xml:"result"`
-	}
-	if xml.Unmarshal(b, &x) != nil || strings.Contains(x.Result, "not found") {
-		return ""
-	}
-	return strings.TrimSpace(x.Result)
 }

@@ -381,9 +381,9 @@ func setup(dir string, port int) error {
 			}
 		}
 		// Windows will trust this root certificate, so it must be one the app made.
-		if c := st.Get().Certs; c.RootPEM != "" && !ownRoot(c) {
+		if c := st.Get().Certs; c.RootPEM != "" && (!ownRoot(c) || !covers(c, mainIP())) {
 			forgetRoot(c.RootPEM)
-			fmt.Println("Note: the certificate didn't belong to this computer, so a new one was made.")
+			fmt.Println("Note: the certificate didn't fit this computer's name or address, so a new one was made. Other computers have to trust the new root certificate.")
 			if err := st.Change(func(c *Config) error {
 				c.Certs.RootPEM, c.Certs.RootKey, c.Certs.LeafPEM, c.Certs.LeafKey = "", "", "", ""
 				return nil

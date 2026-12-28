@@ -15,7 +15,7 @@ import { Layout } from "./Layout";
 import { SectionHighlights, Sections } from "./Sections";
 import { Transfer } from "./Transfer";
 import changes from "./changelog.json";
-import { AdminStore, circuitName, sectionsOf, kindOf, locationsIn, placeOptional, placesOf, placeText, removePlace, renamePlace, splitCircuit, type PlaceKind, groupBy, nextPage, pageProblem, useStore, type Dash, type Item, type Section, type Settings } from "./store";
+import { AdminStore, circuitName, sectionsOf, kindOf, locationsIn, placeOptional, placesOf, placeText, removePlace, renamePlace, splitCircuit, type PlaceKind, groupBy, linkEnds, nextPage, pageProblem, radios, useStore, type Dash, type Item, type Section, type Settings } from "./store";
 
 const APP_TABS = [["dashboards", "All Dashboards", RiLayoutGridLine], ["transfer", "Export and Import", RiArrowUpDownLine], ["connection", "PRTG Server", RiServerLine], ["https", "Web Access", RiShieldKeyholeLine], ["versions", "Versions", RiHistoryLine]] as const;
 const DASH_TABS = [["title", "General"], ["tiles", "Display"], ["layout", "Tile Layout"], ["sections", "Sections"], ["sensors", "Sensors"], ["places", "Locations"], ["links", "Microwave Links"], ["circuits", "Internet Circuits"], ["map", "Network Map"], ["types", "Types"], ["alerts", "Alerts"]] as const;
@@ -274,7 +274,7 @@ function Sensors() {
   /* Same ID used twice in one section is usually a typing slip. */
   const twice = useMemo(() => { const c = new Map<string, number>(); items.filter((i) => i.section !== "net" /* one sensor can watch several links */).forEach((i) => c.set(i.section + i.id, (c.get(i.section + i.id) ?? 0) + 1)); return new Set(items.filter((i) => (c.get(i.section + i.id) ?? 0) > 1).map((i) => i.uid)); }, [items]);
   const list = items.filter((i) => (sec === "all" || i.section === sec) && (!dupes || twice.has(i.uid)) && `${i.label} ${i.place} ${i.id}`.toLowerCase().includes(q.toLowerCase()));
-  const blank: Item = { uid: "", section: sec === "all" || sec === "net" ? "device" : (sec as Section), place: "", id: 0, label: "", type: "switch" };
+  const blank: Item = { uid: "", section: sec === "all" || sec === "net" || sec === "mw" ? "device" : (sec as Section), place: "", id: 0, label: "", type: "switch" };
   const remove = (i: Item) => { const before = items; setItems(items.filter((x) => x.uid !== i.uid)); toast(`Removed ${i.label}`, { actions: [{ label: "Undo", onClick: () => setItems(before) }] }); };
   return (
     <>
@@ -324,7 +324,10 @@ export function SensorForm({ item, onClose }: { item: Item; onClose: () => void 
   const [provider, setProvider] = useState(item.section === "wan" ? splitCircuit(item.place)[1] : "");
   const kind = kindOf(d.section), picked = at[kind], wan = d.section === "wan";
   /* Every dashboard's places are offered, so a new dashboard doesn't start from nothing. Links stay with their own. */
-  const places = placesOf(kind === "link" ? items.filter((i) => i.section === "mw") : dashboards.flatMap((x) => x.items), kind);
+  /* Which end of each microwave link has no radio. Only those links can take one, so a link never has a third. */
+  const free = new Map(groupBy(items.filter((i) => i.section === "mw" && i.uid !== item.uid)).flatMap(({ place, list }) => { const { a, b } = radios(list); return a && b ? [] : [[place, a ? "B" : "A"] as const]; }));
+  const own = item.section === "mw" ? item.place : "";
+  const places = kind === "link" ? [...new Set([own, ...free.keys()].filter(Boolean))] : placesOf(dashboards.flatMap((x) => x.items), kind);
   const base = picked === "+" ? fresh.trim() : picked, place = wan ? (picked === "+" && !base ? "" : circuitName(base, provider.trim())) : base;
   const blank = placeOptional(d.section) && !picked; /* a location is optional, a server or link is not */
   const label = { location: "Location", server: "Server", link: "Link" }[kind];
@@ -332,7 +335,7 @@ export function SensorForm({ item, onClose }: { item: Item; onClose: () => void 
   const ok = d.label.trim() && Number(id) > 0 && (place || blank) && (!wan || provider.trim());
   const save = (e: FormEvent) => {
     e.preventDefault(); if (!ok) return;
-    const next = { ...d, uid: d.uid || uid(), id: Number(id), label: d.label.trim(), place };
+    const next = { ...d, uid: d.uid || uid(), id: Number(id), label: d.label.trim(), place, end: d.section !== "mw" ? undefined : place === own ? item.end : free.get(place) };
     setItems(d.uid ? items.map((i) => (i.uid === d.uid ? next : i)) : [...items, next]); onClose();
   };
   /* No backdrop dismissal: picking from a menu that overhangs the dialog could close it and lose the entry. */
@@ -344,13 +347,13 @@ export function SensorForm({ item, onClose }: { item: Item; onClose: () => void 
           <div className="grid gap-4 pb-1 sm:grid-cols-2">
             <Input id="s-id" label="Sensor ID" isRequired inputMode="numeric" value={id} onChange={(v: string) => setId(v.replace(/\D/g, ""))} hint={[about, clash && `Also used by ${clash.label}${placeText(clash) && ` (${placeText(clash)})`}.`].filter(Boolean).join(" ") || undefined} />
             <Input id="s-name" label="Name" isRequired value={d.label} onChange={(v: string) => setD({ ...d, label: v })} />
-            <Pick label="Section" value={d.section} onChange={(v) => setD({ ...d, section: v as Section, type: v === "dns" ? "dns" : d.type })} options={sectionsOf(settings).filter((s) => s.key !== "net" && (!s.off || s.key === item.section)).map((s) => [s.key, s.label])} />
+            <Pick label="Section" value={d.section} onChange={(v) => setD({ ...d, section: v as Section, type: v === "dns" ? "dns" : d.type })} options={sectionsOf(settings).filter((s) => s.key !== "net" && (s.key !== "mw" || own || free.size > 0) && (!s.off || s.key === item.section)).map((s) => [s.key, s.label])} />
             <Pick label="Sensor type" value={d.type} onChange={(v) => setD({ ...d, type: v })} options={types.map((t) => [t.key, t.label])} />
             {d.type === "dns" && <Input id="s-host" label="DNS name it looks up" placeholder="www.example.com" value={d.host ?? ""} onChange={(v: string) => setD({ ...d, host: v.trim() })} hint="Shown in the DNS Resolution section." />}
-            <Pick label={label} value={blank ? "-" : picked} onChange={(v) => setAt({ ...at, [kind]: v === "-" ? "" : v })} options={[...(kind === "location" ? [["-", "No location"] as [string, string]] : []), ...places.map((p) => [p, p] as [string, string]), ...(kind === "link" ? [] : [["+", `New ${label.toLowerCase()}…`] as [string, string]])]} />
+            <Pick label={label} value={blank ? "-" : picked} onChange={(v) => { setAt({ ...at, [kind]: v === "-" ? "" : v }); const site = kind === "link" && v !== own && linkEnds(v)[free.get(v) === "B" ? 1 : 0]; if (site) setD({ ...d, label: site }); }} options={[...(kind === "location" ? [["-", "No location"] as [string, string]] : []), ...places.map((p) => [p, p] as [string, string]), ...(kind === "link" ? [] : [["+", `New ${label.toLowerCase()}…`] as [string, string]])]} />
             {picked === "+" && <Input id="s-place" label={`New ${label.toLowerCase()}`} value={fresh} onChange={setFresh} />}
             {wan && <Input id="s-isp" label="Provider" isRequired placeholder="Provider A Fiber" value={provider} onChange={setProvider} />}
-            {kind === "link" && <p className="m-0 text-body-2-regular text-text-secondary sm:col-span-2">This adds a sensor to a link that exists. To make a new link, open Microwave Links in this dashboard’s menu, then choose Add link.</p>}
+            {kind === "link" && <p className="m-0 text-body-2-regular text-text-secondary sm:col-span-2">Only links with a radio missing are listed, and the name is the site at that end. To make a new link, open Microwave Links in this dashboard’s menu, then choose Add link.</p>}
           </div>
         </ModalBody>
         <ModalFooter><Button variant="secondary" onClick={onClose}>Cancel</Button><Button type="submit" disabled={!ok}>{d.uid ? "Save" : "Add sensor"}</Button></ModalFooter>

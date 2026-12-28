@@ -145,6 +145,25 @@ func ownRoot(c Certs) bool {
 	return true
 }
 
+// covers says whether a root certificate can vouch for an address. It can't
+// after this computer got a new one.
+func covers(c Certs, ip net.IP) bool {
+	root, err := parse(c.RootPEM)
+	return err == nil && (ip == nil || slices.ContainsFunc(root.PermittedIPRanges, func(n *net.IPNet) bool { return n.Contains(ip) }))
+}
+
+// mainIP is the address other computers most likely use, or nil. Virtual
+// adapters change theirs often, and each new root has to be trusted again.
+// shortcut: a changed address on a second network card isn't noticed, compare all of names() if that matters.
+func mainIP() net.IP {
+	c, err := net.Dial("udp4", "192.0.2.1:9") // only looks up the route, sends nothing
+	if err != nil {
+		return nil
+	}
+	defer c.Close()
+	return c.LocalAddr().(*net.UDPAddr).IP.To4()
+}
+
 func allowed(root *x509.Certificate) (dns []string, ips []net.IP) {
 	d, i := names()
 	for _, n := range d {

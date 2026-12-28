@@ -213,6 +213,16 @@ await step("export and import", async () => {
 await step("back to automatic", async () => {
   await p.goto(`${app}/admin#admin-d1-layout`); await B("Arrange automatically").click(); await p.waitForTimeout(1500); await p.goto(`${app}/dashboard1.html`); ok("automatic again", await p.locator(".board").waitFor().then(() => true, () => false)); await p.setViewportSize({ width: 1366, height: 900 });
 });
+await step("a link has two radios", async () => {
+  const d = p.getByRole("dialog"), row = (id) => p.locator("main li").filter({ hasText: `${id}` }), sections = async () => { await d.getByRole("button", { name: /Section/ }).first().click(); const l = await p.getByRole("option").allInnerTexts(); await p.keyboard.press("Escape"); await p.waitForFunction(() => !document.querySelector("[role=listbox]")); return l; };
+  const sensors = async () => { await p.goto(`${app}/admin#admin-d1-sensors`); await p.getByPlaceholder("Name, place or ID").fill("50009"); };
+  await sensors(); await B("Add sensor").click(); ok("no third sensor on a link", !(await sections()).includes("Microwave Links")); await B("Cancel").click();
+  await row(50009).getByRole("button", { name: /^Remove/ }).click(); await B("Add sensor").click(); ok("a link with a radio missing can get one", (await sections()).includes("Microwave Links"));
+  await d.locator("#s-id").fill("50009"); await d.getByRole("button", { name: /Section/ }).first().click(); await p.getByRole("option", { name: "Microwave Links" }).click(); await p.waitForFunction(() => !document.querySelector("[role=listbox]"));
+  await d.getByRole("button", { name: /Link/ }).last().click(); const l = await p.getByRole("option").allInnerTexts(); ok("only that link is offered", l.length === 1); await p.getByRole("option").first().click(); ok("named after its site", (await d.locator("#s-name").inputValue()) === "Renamed place") /* an earlier step renamed it */; await shot("radio-form");
+  await d.getByRole("button", { name: "Add sensor" }).click(); await d.waitFor({ state: "detached" }); await p.waitForTimeout(1300);
+  ok("it is the missing end", (await p.evaluate(async () => (await (await fetch("/api/admin/state")).json()).dashboards[0].items.find((i) => i.section === "mw" && i.id === 50009)))?.end === "B");
+});
 await step("second admin", async () => {
   await p.goto(`${app}/admin#admin-d1-title`); await p.locator("#d-title").waitFor();
   const q = await ctx.newPage(); await q.goto(`${app}/admin#admin-d1-title`); await q.locator("#d-title").fill("Changed elsewhere"); await q.getByRole("button", { name: "Save" }).click(); await q.waitForTimeout(1000); await q.close();
