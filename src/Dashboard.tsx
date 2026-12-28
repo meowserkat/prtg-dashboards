@@ -95,7 +95,8 @@ export function Dashboard({ layout, frame }: { layout?: Tiles; frame?: (key: str
     device: has("device") && (
       <Panel tile="device" lit={lit("device")} title={name("device")} area="" note={upNote(of("device"))}>
         <div className="places grid content-start gap-x-6">
-          {groupBy(of("device")).map(({ place, list }) => {
+          {groupBy(of("device")).map(({ list }) => {
+            const place = placeText(list[0]);
             const w = worst(list.map((i) => read(i).status));
             const bad = list.filter((i) => read(i).status === w).length;
             return (
@@ -162,7 +163,7 @@ export function Dashboard({ layout, frame }: { layout?: Tiles; frame?: (key: str
                   <M.icon className="mt-0.5 size-4 shrink-0 self-start" style={{ color: M.color }} aria-hidden />
                   <span className="min-w-0 flex-1">
                     <span className="block text-body-semibold break-words">{i.host || "DNS name not set"}</span>
-                    <span className="block text-body-2-regular leading-4! text-text-secondary"><span style={{ color: M.color }}>{word}</span> on {i.place}</span>
+                    <span className="block text-body-2-regular leading-4! text-text-secondary"><span style={{ color: M.color }}>{word}</span> on {placeText(i)}</span>
                   </span>
                   <span className="shrink-0 self-start text-body-2-regular tnum">{reading(r)}</span>
                 </button>
@@ -276,7 +277,7 @@ function Matrix({ items, onOpen }: { items: Item[]; onOpen: (i: Item) => void })
   const groups = groupBy(items).length;
   return (
     <div className="flex flex-wrap gap-x-6 gap-y-1.5">
-      {groupBy(items).sort((a, b) => b.list.length - a.list.length).map(({ place, list }) => (
+      {groupBy(items).sort((a, b) => b.list.length - a.list.length).map(({ list }) => ({ place: placeText(list[0]), list })).map(({ place, list }) => (
         <div key={place} className="min-w-[60px]">
           {(place || groups > 1) && <h3 className="m-0 mb-0.5 truncate text-body-2-regular text-text-secondary">{place || "No Location"}</h3>}
           <div className="flex flex-wrap gap-1">{list.map((i) => <Cell key={i.uid} item={i} onOpen={onOpen} />)}</div>

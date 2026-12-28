@@ -27,7 +27,7 @@ function tiles(v: unknown): Tiles {
 function known(d: Record<string, unknown>): Loaded {
   const items = list(d.items).map((i, n): Item => ({
     uid: `i${n + 1}`, section: str(i.section) as Item["section"], place: str(i.place), id: Number(i.id), label: str(i.label), type: str(i.type),
-    ...(i.end ? { end: str(i.end) } : {}), ...(i.host ? { host: str(i.host) } : {}), ...(Array.isArray(i.sites) ? { sites: [str(i.sites[0]), str(i.sites[1])] as [string, string] } : {}),
+    ...(i.server ? { server: str(i.server) } : {}), ...(i.end ? { end: str(i.end) } : {}), ...(i.host ? { host: str(i.host) } : {}), ...(Array.isArray(i.sites) ? { sites: [str(i.sites[0]), str(i.sites[1])] as [string, string] } : {}),
   }));
   return {
     page: str(d.page), title: str(d.title), subtitle: str(d.subtitle), refresh: str(d.refresh, "60"), hold: str(d.hold, "0"),

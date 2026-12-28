@@ -290,6 +290,7 @@ type Reading struct {
 	Name    string `json:"name"`
 	Device  string `json:"device"`
 	Type    string `json:"type"`
+	Parent  int    `json:"parent,omitempty"` // the ID of its device, for the admin page only
 	Since   int64  `json:"since,omitempty"` // when it entered this status, Unix seconds; 0 if unknown
 	downFor float64
 }
@@ -299,6 +300,7 @@ type row struct {
 	Sensor  text `json:"sensor"`
 	Device  text `json:"device"`
 	Type    text `json:"type"`
+	Parent  num  `json:"parentid"`
 	StatusN num  `json:"status_raw"`
 	Value   text `json:"lastvalue"`
 	Message text `json:"message"`
@@ -314,7 +316,7 @@ func (p *PRTG) Sensors(ctx context.Context) (map[int]*Reading, error) {
 	for start := 0; ; start += page {
 		b, err := p.get(ctx, "/api/table.json", url.Values{
 			"content": {"sensors"}, "output": {"json"}, "sortby": {"objid"},
-			"columns": {"objid,sensor,device,type,status,lastvalue,message,downtimesince"},
+			"columns": {"objid,parentid,sensor,device,type,status,lastvalue,message,downtimesince"},
 			"count":   {strconv.Itoa(page)}, "start": {strconv.Itoa(start)},
 		})
 		if err != nil {
@@ -344,7 +346,7 @@ func (p *PRTG) Sensors(ctx context.Context) (map[int]*Reading, error) {
 				m = "PRTG probe not connected"
 			}
 			id := int(r.ID.V)
-			out[id] = &Reading{ID: id, Status: statusOf(n), Value: plain(r.Value), Message: m, Name: plain(r.Sensor), Device: plain(r.Device), Type: plain(r.Type), downFor: r.DownFor.V}
+			out[id] = &Reading{ID: id, Status: statusOf(n), Value: plain(r.Value), Message: m, Name: plain(r.Sensor), Device: plain(r.Device), Type: plain(r.Type), Parent: int(r.Parent.V), downFor: r.DownFor.V}
 		}
 		if len(*t.Sensors) < page || len(out) == before || (t.Size.OK && start+page >= int(t.Size.V)) {
 			break

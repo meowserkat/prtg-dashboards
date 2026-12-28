@@ -223,6 +223,22 @@ await step("a link has two radios", async () => {
   await d.getByRole("button", { name: "Add sensor" }).click(); await d.waitFor({ state: "detached" }); await p.waitForTimeout(1300);
   ok("it is the missing end", (await p.evaluate(async () => (await (await fetch("/api/admin/state")).json()).dashboards[0].items.find((i) => i.section === "mw" && i.id === 50009)))?.end === "B");
 });
+await step("add from device", async () => {
+  const d = p.getByRole("dialog"), row = (n) => d.locator("li").filter({ hasText: n }), pick = async (label, option) => { await d.getByRole("button", { name: label }).last().click(); await p.getByRole("option", { name: option, exact: true }).click(); await p.waitForFunction(() => !document.querySelector("[role=listbox]")); };
+  const saved = async () => (await p.evaluate(async () => (await (await fetch("/api/admin/state")).json()).dashboards[0].items)).filter((i) => i.id >= 20100 && i.id < 20110);
+  await p.goto(`${app}/admin#admin-d1-sensors`); await B("Add from device").click(); await d.locator("#dev-id").fill("999999"); ok("unknown device", await seen("PRTG has no sensors on a device with this ID."));
+  await d.locator("#dev-id").fill("20100"); ok("a sensor's ID names its device", await seen("Its device, Other device, has the ID 2010."));
+  await d.locator("#dev-id").fill("2010"); ok("device found", await seen("In PRTG: Other device, 10 sensors.")); ok("nothing ticked at first", await d.getByRole("button", { name: "Add sensor" }).isDisabled());
+  await pick(/Section/, "Locations"); ok("server name starts as the device's name", (await d.locator("#dev-server").inputValue()) === "Other device"); await d.locator("#dev-server").fill("Depot server");
+  await row("Ping 20100").locator("label").click(); await row("Ping 20101").locator("label").click(); await pick(/Location$/, "New location…"); ok("a new location needs a name", await d.getByRole("button", { name: "Add 2 sensors" }).isDisabled()); await d.locator("#dev-place").fill("Depot"); ok("a location keeps the server name", (await d.locator("#dev-server").inputValue()) === "Depot server");
+  await p.waitForTimeout(300); await shot("device"); await d.getByRole("button", { name: "Add 2 sensors" }).click(); ok("both added", await seen("2 sensors added")); await p.waitForTimeout(1300);
+  const l = await saved(); ok("saved with place and type", l.length === 2 && l.every((i) => i.place === "Depot" && i.server === "Depot server" && i.section === "device" && i.type === "ping" && i.label === `Ping ${i.id}`));
+  await B("Add from device").click(); await d.locator("#dev-id").fill("2010"); await pick(/Section/, "Locations"); ok("the server keeps its name next time", (await d.locator("#dev-server").inputValue()) === "Depot server"); ok("added ones can't be added twice", (await d.getByText("already in this section").count()) === 2);
+  await d.locator("label").filter({ hasText: "All sensors" }).click(); ok("all takes the rest", await d.getByRole("button", { name: "Add 8 sensors" }).isEnabled()); await B("Cancel").click(); ok("cancel adds nothing", (await saved()).length === 2);
+  ok("device IDs stay off the dashboard", await p.evaluate(async () => !JSON.stringify((await (await fetch("/api/board?page=dashboard1")).json()).readings).includes('"parent"')));
+  await p.goto(`${app}/dashboard1.html`); ok("grouped by server and location", await seen("Depot server, Depot")); await p.goto(`${app}/admin#admin-d1-places`); await B("Rename").first().waitFor(); ok("a location with a server stays one", !(await B("Make Depot a server").count()));
+  await B("Make Annex a server").click(); await p.waitForTimeout(1300); const x = (await p.evaluate(async () => (await (await fetch("/api/admin/state")).json()).dashboards[0].items)).filter((i) => i.server === "Annex"); ok("a location becomes a server", x.length > 0 && x.every((i) => i.place === "") && !(await B("Remove Annex").count())); await shot("places");
+});
 await step("second admin", async () => {
   await p.goto(`${app}/admin#admin-d1-title`); await p.locator("#d-title").waitFor();
   const q = await ctx.newPage(); await q.goto(`${app}/admin#admin-d1-title`); await q.locator("#d-title").fill("Changed elsewhere"); await q.getByRole("button", { name: "Save" }).click(); await q.waitForTimeout(1000); await q.close();

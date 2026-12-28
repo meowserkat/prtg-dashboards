@@ -2,16 +2,16 @@
 
 > Moved to `meowserkat/prtg-dashboards`. The project is now the repository root; any `prtg-dashboards/` paths and `claude-projects` references below are from before the move.
 
-Updated 2026-12-27 for version 0.0.26. [README.md](README.md) covers building and testing, and [CHANGELOG.md](CHANGELOG.md) covers every version. This file covers why things are the way they are, where the work stands and what is left.
+Updated 2026-12-27 for version 0.0.29. [README.md](README.md) covers building and testing, and [CHANGELOG.md](CHANGELOG.md) covers every version. This file covers why things are the way they are, where the work stands and what is left.
 
 **Goal:** live dashboards from a PRTG server's API, as one Windows program that installs on a computer other than the PRTG server. The dashboards are open to the network, and only the admin page needs a password.
 **Repo:** `meowserkat/prtg-dashboards` (public).
 
 ## Current status
 
-- **0.0.26 is the current version**, and is on `main` (merge commit `de0d9b3`). It fixes what a full audit found; see the changelog.
-- 0.0.24, 0.0.25 and then 0.0.26 were installed on a real Windows computer with a live PRTG server, and work as expected.
-- 0.0.26 was built and tested on Windows: all 179 browser checks pass, and every Go test except `TestClaimFolder`, which sets a folder's owner and was refused without administrator rights. It has not been run as administrator. `test/run.sh` runs on Windows as it is, but has not been run on Linux since it was changed for that.
+- **0.0.29 is the current version.** Since 0.0.26, sensors can be added by PRTG device ID, and a sensor can have a server name as well as a location; see the changelog.
+- 0.0.24 to 0.0.27 and 0.0.29 were installed on a real Windows computer with a live PRTG server, and work as expected.
+- 0.0.29 was built and tested on Windows: all 197 browser checks pass, and every Go test except `TestClaimFolder`, which sets a folder's owner and was refused without administrator rights. It has not been run as administrator. `test/run.sh` runs on Windows as it is, but has not been run on Linux since it was changed for that.
 - **Not confirmed:** the Wine installer checks since 0.0.25, a real change of IP address, building it on Linux after the build scripts changed, and installing on a computer in a domain with a "Log on as a service" policy.
 - There is no GitHub Actions workflow and no GitHub release for this project. Installers are built with `build.sh` and are not in the repository.
 - **The data here is made up.** `server/seed.json` holds invented sites and sensors. It fills the first dashboard of a new install only, so installing over an existing version keeps that computer's own settings.
@@ -29,6 +29,8 @@ Updated 2026-12-27 for version 0.0.26. [README.md](README.md) covers building an
 | Several dashboards, one `/admin` page | Each dashboard has its own address, sensors, sections, alerts and layout. The dashboards have no link to `/admin`, on purpose. |
 | Settings live in one JSON file in `ProgramData` | Each save replaces the file in one step and keeps the previous one. A revision number catches two people editing at once. |
 | The server checks everything that is saved | A new dashboard field has to be added in `src/store.tsx`, `server/store.go` (struct and `checkDashboards`) and `src/transferFile.ts`, or export and import drops it. |
+| A sensor's `place` is a location, and `server` is separate | In Domain Controllers and DNS Resolution the place is the server itself, so those have no `server`. Microwave links, the network map and internet circuits don't take one either, and the server refuses it. |
+| PRTG device IDs go to the admin page only | The dashboards are open to everyone, so `Board` in `server/poll.go` leaves them out. |
 | Export files hold dashboards only | No PRTG address, API key, password or certificate. |
 | Sensor history is cached on the server | PRTG allows about five history requests a minute. |
 | Maps arrange themselves so links don't cross | Results are kept in the browser because this can take seconds. Points the admin moves are saved per dashboard as `spots`. |
@@ -59,5 +61,5 @@ Updated 2026-12-27 for version 0.0.26. [README.md](README.md) covers building an
 3. Correct the four entries whose sensor IDs PRTG could not find. They are on the Sensors page.
 4. Merge locations that are listed twice under different spellings. On the Locations page, rename one to the exact name of the other, and the app joins them.
 5. Decide whether this repository should stay public.
-6. Bring the 0.0.25 and 0.0.26 changes into the private copy before building from it again, or the next installer brings back the old bare address.
+6. Bring the changes since 0.0.25 into the private copy before building from it again, or the next installer brings back the old bare address.
 7. Decide whether each new version should be pushed here. The app is developed in a private copy with real names, so every push needs the made-up sample data and a check for private details first.

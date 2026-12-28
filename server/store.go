@@ -19,6 +19,7 @@ type Item struct {
 	UID     string   `json:"uid"`
 	Section string   `json:"section"`
 	Place   string   `json:"place"`
+	Server  string   `json:"server,omitempty"` // for sections whose place is a location
 	ID      int      `json:"id"`
 	Label   string   `json:"label"`
 	Type    string   `json:"type"`
@@ -264,17 +265,18 @@ func checkDashboards(l []Dashboard) error {
 		uids := map[string]bool{}
 		for k := range d.Items {
 			it := &d.Items[k]
-			var p, n, h bool
+			var p, n, h, v bool
 			it.Place, p = tidy(it.Place, 120)
 			it.Label, n = tidy(it.Label, 120)
 			it.Host, h = tidy(it.Host, 253)
+			it.Server, v = tidy(it.Server, 120)
 			s := len(it.Sites) == 0 || len(it.Sites) == 2
 			for n := range it.Sites {
 				var ok bool
 				it.Sites[n], ok = tidy(it.Sites[n], 120)
 				s = s && ok
 			}
-			if !s || !p || !n || !h || (it.Place == "" && slices.Contains([]string{"mw", "net", "dc", "dns"}, it.Section)) || it.Label == "" || it.ID < 1 || !idRE.MatchString(it.UID) || uids[it.UID] || !slices.Contains(known, it.Section) || len(it.Type) > 60 || !slices.Contains([]string{"", "A", "B"}, it.End) {
+			if !s || !p || !n || !h || !v || (it.Server != "" && slices.Contains([]string{"mw", "net", "wan", "dc", "dns"}, it.Section)) || (it.Place == "" && slices.Contains([]string{"mw", "net", "dc", "dns"}, it.Section)) || it.Label == "" || it.ID < 1 || !idRE.MatchString(it.UID) || uids[it.UID] || !slices.Contains(known, it.Section) || len(it.Type) > 60 || !slices.Contains([]string{"", "A", "B"}, it.End) {
 				return fmt.Errorf("The sensor “%s” (ID %d) on %s isn’t valid.", it.Label, it.ID, d.Title)
 			}
 			uids[it.UID] = true

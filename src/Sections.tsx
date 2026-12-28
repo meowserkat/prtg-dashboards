@@ -55,8 +55,8 @@ export function Sections() {
       {!shown.length && <p className="py-6 text-center text-body-regular text-text-secondary">No sections. Add the first one above.</p>}
       {add && <SensorForm item={add} onClose={() => setAdd(null)} />}
       {edit && <SectionForm section={edit === "new" ? null : edit} all={all} onClose={() => setEdit(null)}
-        servers={edit === "new" ? [] : [...new Set(sensors(edit).filter((i) => kindOf(i.section) === "server").map((i) => i.place))].sort((a, b) => a.localeCompare(b, "en", { numeric: true }))}
-        onSave={(s, names) => { store(all.some((x) => x.key === s.key) ? all.map((x) => (x.key === s.key ? s : x)) : [...all, s], Object.keys(names).length ? items.map((i) => (kindOf(i.section) === "server" && names[i.place] ? { ...i, place: names[i.place] } : i)) : undefined); setEdit(null); }} />}
+        servers={edit === "new" ? [] : [...new Set(sensors(edit).map((i) => (kindOf(i.section) === "server" ? i.place : i.server ?? "")).filter(Boolean))].sort((a, b) => a.localeCompare(b, "en", { numeric: true }))}
+        onSave={(s, names) => { store(all.some((x) => x.key === s.key) ? all.map((x) => (x.key === s.key ? s : x)) : [...all, s], Object.keys(names).length ? items.map((i) => (kindOf(i.section) === "server" && names[i.place] ? { ...i, place: names[i.place] } : i.server && names[i.server] ? { ...i, server: names[i.server] } : i)) : undefined); setEdit(null); }} />}
       {gone && (
         <Modal isOpen onOpenChange={(o: boolean) => !o && setGone(null)} size="sm" role="alertdialog">
           <ModalHeader title={`Remove ${gone.label}?`} description={gone.own ? `Its ${plural(sensors(gone).length)} leave${sensors(gone).length === 1 ? "s" : ""} this dashboard too. Nothing changes in PRTG.` : "The section, its counts and its alerts leave this dashboard. Its sensors are kept, and come back when you add the section again."} />

@@ -2,6 +2,20 @@
 
 Each change gets the next 0.0.x number. Versions 0.0.1 to 0.0.7 were numbered afterwards; versioned source copies start at 0.0.8. Versions up to 0.0.10 are design mockups.
 
+## 0.0.29 (2026-12-27)
+
+- A sensor can have a server name and a location. Add from device asks for both, and picking a location no longer replaces the server name
+- Locations has Make it a server, for a server that was entered as a location. Its sensors keep the name, and it leaves the location list
+- A section's edit window can rename the servers in it
+
+## 0.0.28 (2026-12-27)
+
+- Add from device has a Server name field. It starts as the device's name in PRTG, and you can change it or pick a name already in use
+
+## 0.0.27 (2026-12-27)
+
+- The Sensors page has Add from device: type a PRTG device ID, tick the sensors you want, and add them together to one section and location. Internet circuits and links still use their own forms
+
 ## 0.0.26 (2026-12-27)
 
 - Fixed: a microwave link with more than two sensors could show as up while one of its radios was down. A link now always shows its own two radios, and the sensor form only offers links with a radio missing
