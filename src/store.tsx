@@ -249,6 +249,11 @@ export const kindOf = (s: Section): PlaceKind => (s === "mw" || s === "net" ? "l
 /** The two ends of a link, from its name. */
 export const linkName = (a: string, b: string) => `${a} ↔ ${b}`;
 export function linkEnds(place: string): [string, string] { const at = place.indexOf(" ↔ "); return at < 0 ? [place, ""] : [place.slice(0, at), place.slice(at + 3)]; }
+/** The sensors at the two ends of a link. One saved without an end, as older versions did, fills an end that is free. */
+export function radios(list: Item[]): { a?: Item; b?: Item } {
+  const loose = list.filter((i) => !i.end), a = list.find((i) => i.end === "A") ?? loose.shift();
+  return { a, b: list.find((i) => i.end === "B") ?? loose.shift() };
+}
 /** A circuit is "Site – Provider", or "– Provider" when it has no location. */
 export const circuitName = (site: string, provider: string) => (provider ? `${site} – ${provider}`.trim() : site);
 export function splitCircuit(place: string): [string, string] { if (place.startsWith("– ")) return ["", place.slice(2)]; const at = place.indexOf(" – "); return at < 0 ? [place, ""] : [place.slice(0, at), place.slice(at + 3)]; }
@@ -280,8 +285,8 @@ const siteEnds = (i: Item, f: (s: string) => string): [string, string] => [f(i.s
 /** Renames a location in every section. Links and circuits that name it follow. */
 export function renamePlace(items: Item[], from: string, to: string): Item[] {
   const links = new Map(groupBy(items.filter((i) => i.section === "mw")).filter((g) => g.list.some((i) => i.label === from)).map((g) => {
-    const ends = [g.list[0], g.list[g.list.length - 1]].map((i) => (i.label === from ? to : i.label));
-    return [g.place, ends.join(" ↔ ")];
+    const [a, b] = linkEnds(g.place).map((n) => (n === from ? to : n));
+    return [g.place, b ? linkName(a, b) : g.place];
   }));
   return items.map((i) => {
     if (i.sites) return { ...i, sites: siteEnds(i, (s) => (s === from ? to : s)) };

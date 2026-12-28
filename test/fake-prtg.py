@@ -2,7 +2,7 @@
 Usage: fake-prtg.py PORT CERT.pem KEY.pem     API key: demo-key
 /set?id=50001&s=5 changes a sensor's status, /set?broken=1 makes PRTG fail."""
 import http.server, json, math, ssl, sys, time, os, urllib.parse
-items = json.load(open(os.path.join(os.path.dirname(__file__), '../server/seed.json')))['items']
+items = json.load(open(os.path.join(os.path.dirname(__file__), '../server/seed.json'), encoding='utf8'))['items']
 S = {50015: (5, 'No response from radio', 840), 50027: (5, 'Request timed out', 2820), 50032: (4, 'Running on battery', 0), 50018: (4, 'Response time above 150 ms', 0),
      50024: (13, 'Down, acknowledged: ceiling work', 78600), 50036: (10, 'Unusual response time for this hour', 0), 50033: (7, 'Paused by user', 0), 50030: (7, 'Paused by user', 0)}
 since, broken, hist = {k: time.time() - v[2] for k, v in S.items()}, False, 0

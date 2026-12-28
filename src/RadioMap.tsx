@@ -4,7 +4,7 @@ import { Button } from "@/components/base/buttons/button";
 import { H, W, isHub, layout, placeLabels, settle, type Pos, type Pt } from "./mapLayout";
 import { mapFont, netLayout } from "./netLayout";
 import { STATUS } from "./status";
-import { groupBy, linkEnds, useStore, worst, type Item, type Status } from "./store";
+import { groupBy, linkEnds, radios, useStore, worst, type Item, type Status } from "./store";
 
 /* Working out a clear map can take seconds, so each screen keeps the result until the links change. */
 function savedLayout(key: string, edges: [string, string][], make: typeof layout): ReturnType<typeof layout> {
@@ -23,8 +23,7 @@ export function linkState(a: Status, b: Status): Status {
 
 /** A link and what is known about each end. On the Network Map one end may have no sensor. */
 export function linksOf(items: Item[], read: (i: Item) => { status: Status }) {
-  return groupBy(items).filter((g) => g.list.length > 1 || g.list[0].section === "net").map(({ place, list }) => {
-    const net = list[0].section === "net", a = net ? list.find((i) => i.end !== "B") : list[0], b = net ? list.find((i) => i.end === "B") : list[list.length - 1];
+  return groupBy(items).map(({ place, list }) => ({ place, net: list[0].section === "net", ...radios(list) })).filter((l) => l.net || (l.a && l.b)).map(({ place, net, a, b }) => {
     const [na, nb] = net ? linkEnds(place) : [a!.label, b!.label];
     const sa = a && read(a).status, sb = b && read(b).status;
     return { place, na, nb, a, b, sa, sb, state: sa && sb ? linkState(sa, sb) : (sa ?? sb)! };

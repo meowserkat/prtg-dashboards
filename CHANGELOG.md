@@ -2,6 +2,16 @@
 
 Each change gets the next 0.0.x number. Versions 0.0.1 to 0.0.7 were numbered afterwards; versioned source copies start at 0.0.8. Versions up to 0.0.10 are design mockups.
 
+## 0.0.26 (2026-12-27)
+
+- Fixed: a microwave link with more than two sensors could show as up while one of its radios was down. A link now always shows its own two radios, and the sensor form only offers links with a radio missing
+- Fixed: the problems tile said All Clear while an acknowledged sensor was still down. It now says Nothing New Is Down and how many are acknowledged
+- Fixed: renaming a location lost the name of the other site on a link with only one radio left
+- Large microwave maps no longer freeze the page: arranging them stops after about two seconds
+- If the computer's main IP address changed, running the installer again makes a certificate for the new address. Other computers then have to trust the new root certificate
+- "Check PRTG connection" no longer reports on made-up sample sensors, only on the connection and the sensor totals
+- Removed 53 unused source files and two unused packages
+
 ## 0.0.25 (2026-12-26)
 
 - The bare address, without a dashboard's name, shows a plain page instead of the first dashboard. The page doesn't name the app or list any dashboards, so screens and bookmarks that use the bare address need the dashboard's full address, such as /dashboard1.html

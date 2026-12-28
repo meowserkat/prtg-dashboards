@@ -113,12 +113,6 @@ func (f *fakePRTG) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			fmt.Fprintf(w, `{"datetime":"x","datetime_raw":%.10f,"Traffic Total":%d.5,"Traffic Total":%d,"Downtime":"","coverage":"100 %%","coverage_raw":10000}`, at, k, k*2)
 		}
 		io.WriteString(w, `]}`)
-	case "/api/getobjectproperty.htm":
-		v := "(Property not found)"
-		if q.Get("name") == "domain" {
-			v = "www.sample.test"
-		}
-		fmt.Fprintf(w, `<?xml version="1.0" encoding="UTF-8" ?><prtg><version>26</version><result>%s</result></prtg>`, v)
 	default:
 		http.NotFound(w, r)
 	}
@@ -493,14 +487,14 @@ func TestUpload(t *testing.T) {
 }
 
 func TestInspect(t *testing.T) {
-	f := &fakePRTG{missing: 50004}
+	f := &fakePRTG{}
 	_, conn := fake(t, f)
 	var out bytes.Buffer
 	if err := inspect(context.Background(), conn, testKey, &out, func(*untrustedCert) bool { return true }); err != nil {
 		t.Fatal(err)
 	}
 	s := out.String()
-	for _, x := range []string{"6200 sensors", "50004  ", "www.sample.test", "wan/traffic", "Traffic Total (2): 48 readings"} {
+	for _, x := range []string{"6200 sensors", "Up "} {
 		if !strings.Contains(s, x) {
 			t.Fatalf("no %q in:\n%s", x, s)
 		}
@@ -508,7 +502,9 @@ func TestInspect(t *testing.T) {
 	if strings.Contains(s, testKey) {
 		t.Fatal("key in report")
 	}
-	want(t, "history requests", f.hist.Load() <= 5, true)
+	// The report once checked the made-up sample list as if it were the user's.
+	d, _ := starting()
+	want(t, "nothing about the sample", strings.Contains(s, "sensor lists") || strings.Contains(s, strconv.Itoa(d.Items[0].ID)), false)
 	if testing.Verbose() {
 		t.Log("\n" + s)
 	}
@@ -606,6 +602,14 @@ func TestOnlyOwnRootIsTrusted(t *testing.T) {
 	other := good
 	other.RootKey = good.LeafKey
 	want(t, "key of another certificate", ownRoot(other), false)
+}
+
+func TestRootCoversOnlyItsAddresses(t *testing.T) {
+	a, _, _ := startApp(t)
+	c := a.store.Get().Certs
+	want(t, "this computer now", covers(c, mainIP()), true)
+	want(t, "no network", covers(c, nil), true)
+	want(t, "an address from after it was made", covers(c, net.IPv4(203, 0, 113, 9)), false)
 }
 
 func TestReportGoesWhereItCan(t *testing.T) {

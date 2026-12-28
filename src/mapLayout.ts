@@ -95,6 +95,7 @@ for (let y = 30; y <= H - 40; y += 29) for (let x = 40; x <= W - 40; x += 34) GR
 
 export function layout(edges: Edge[]): Pos {
   const names = [...new Set(edges.flat())], pos: Pos = {};
+  const until = Date.now() + 1500, late = () => Date.now() > until; /* a large map takes the best found by then, so the page doesn't freeze */
   names.forEach((n) => { if (HOME[n]) pos[n] = HOME[n]; });
   const start: Pos = {};
   /* Best spot for one site, preferring to stay near where it was. */
@@ -115,16 +116,16 @@ export function layout(edges: Edge[]): Pos {
   while (todo.length) {
     const k = Math.max(0, todo.findIndex((n) => edges.some(([a, b]) => (a === n && pos[b]) || (b === n && pos[a]))));
     const n = todo.splice(k, 1)[0];
-    pos[n] = bestSpot(n).at;
+    pos[n] = bestSpot(n, Infinity, true, !late()).at;
   }
   /* Then make the single move that helps most, until nothing is wrong. That
    * keeps the rest of the map where people are used to seeing it. */
   Object.assign(start, pos);
   const order = [...names].sort((a, b) => degree(a, edges) - degree(b, edges));
   let now = faults(pos, edges);
-  for (let step = 0; now > 0 && step < 14; step++) {
+  for (let step = 0; now > 0 && step < 14 && !late(); step++) {
     let pick = "", at: Pt = [0, 0], low = now;
-    for (const n of order) { const s = bestSpot(n, low); if (s.low < low) { low = s.low; at = s.at; pick = n; } }
+    for (const n of order) { if (late()) break; const s = bestSpot(n, low); if (s.low < low) { low = s.low; at = s.at; pick = n; } }
     if (!pick) break;
     pos[pick] = at; now = faults(pos, edges);
   }
@@ -135,9 +136,9 @@ export function layout(edges: Edge[]): Pos {
     const hubsFirst = [...order].reverse();
     const tries: [string[], Pos][] = [[order, { ...pos }], [order, start], [hubsFirst, start], [names, start], [[...names].reverse(), start], [hubsFirst, best]];
     for (const withNames of [false, true]) for (const [turn, from] of tries) { /* ignoring names is quicker, so try that first */
-      if (low < 200) break;
+      if (low < 200 || late()) break;
       Object.assign(pos, from); now = faults(pos, edges);
-      for (let pass = 0; now >= 200 && pass < 4; pass++) for (const n of turn) { if (now < 200) break; pos[n] = bestSpot(n, Infinity, false, withNames).at; now = faults(pos, edges, Infinity, withNames); }
+      for (let pass = 0; now >= 200 && pass < 4; pass++) for (const n of turn) { if (now < 200 || late()) break; pos[n] = bestSpot(n, Infinity, false, withNames).at; now = faults(pos, edges, Infinity, withNames); }
       now = faults(pos, edges);
       if (now < low) { low = now; best = { ...pos }; }
     }

@@ -25,6 +25,13 @@ function Panel({ tile, title, note, area, lit, children }: { tile?: string; titl
   );
 }
 
+/** The two lines of the problems tile. An acknowledged sensor is still down, so it is never "All Clear" with one. */
+export function headline(down: number, others: number, ack: number): [string, string] {
+  const title = down ? `${down} Sensor${down > 1 ? "s" : ""} Down` : ack ? "Nothing New Is Down" : others ? "Nothing Is Down" : "All Clear";
+  const look = others ? `${others}${down ? " more" : ""} need${others === 1 ? "s" : ""} a look` : down ? "Nothing else needs a look" : "";
+  return [title, [look, ack && `${ack} acknowledged`].filter(Boolean).join(", ") || "Every active sensor is up"];
+}
+
 /** With `layout` and `frame` the admin page shows it with every tile in a frame to move it by. */
 export function Dashboard({ layout, frame }: { layout?: Tiles; frame?: (key: string, at: Tiles) => ReactNode }) {
   const { items: listed, read, all, settings } = useStore();
@@ -51,6 +58,7 @@ export function Dashboard({ layout, frame }: { layout?: Tiles; frame?: (key: str
   const problems = byId.map((i) => ({ i, r: read(i) })).filter((p) => ["down", "warn", "unusual"].includes(p.r.status))
     .sort((a, b) => rank(b.r.status) - rank(a.r.status) || (a.r.min ?? Infinity) - (b.r.min ?? Infinity) || 0);
   const down = problems.filter((p) => p.r.status === "down").length;
+  const [title, look] = headline(down, problems.length - down, count(byId).ack);
 
   if (!items.length) return (
     <main className="px-5 py-24 text-center"><h1 className="m-0 text-title-1-semibold">Nothing on this dashboard yet</h1><p className="m-0 mt-2 text-body-regular text-text-secondary">Its sensors are added on the admin page.</p></main>
@@ -60,8 +68,8 @@ export function Dashboard({ layout, frame }: { layout?: Tiles; frame?: (key: str
   /* Every tile this dashboard has, by the key its place is saved under. */
   const T: Record<string, ReactNode> = {
     problems: <section data-tile="problems" className="panel problems flex flex-col" aria-label="Current problems">
-        <h1 className="m-0 text-title-2-semibold">{down ? `${down} Sensor${down > 1 ? "s" : ""} Down` : problems.length ? "Nothing Is Down" : "All Clear"}</h1>
-        <p className="mt-0 mb-1.5 text-body-2-regular text-text-secondary">{problems.length === 0 ? "Every active sensor is up" : problems.length === down ? "Nothing else needs a look" : `${problems.length - down}${down ? " more" : ""} need${problems.length - down === 1 ? "s" : ""} a look`}</p>
+        <h1 className="m-0 text-title-2-semibold">{title}</h1>
+        <p className="mt-0 mb-1.5 text-body-2-regular text-text-secondary">{look}</p>
         <ul className="plist m-0 flex list-none flex-col p-0" tabIndex={problems.length > 4 ? 0 : undefined} aria-label="Sensors that need a look">
           {problems.map(({ i, r }) => {
             const M = STATUS[r.status];
