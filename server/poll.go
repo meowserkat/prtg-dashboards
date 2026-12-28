@@ -190,7 +190,9 @@ func (l *Live) Board(items []Item) Board {
 		if !ok {
 			r = &Reading{ID: it.ID, Status: Warn, Message: "PRTG has no sensor with this ID"}
 		}
-		b.Readings[strconv.Itoa(it.ID)] = *r
+		shown := *r
+		shown.Parent = 0 // dashboards are open to everyone
+		b.Readings[strconv.Itoa(it.ID)] = shown
 	}
 	return b
 }

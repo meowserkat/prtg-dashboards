@@ -11,7 +11,7 @@ export type Section = BuiltIn | (string & {});
 export type OwnSection = { key: string; label: string; layout?: "grid" | "list"; off?: boolean; /** States that don't highlight the tile. */ quiet?: Status[] };
 /** The states that can highlight a section's tile, worst first. */
 export const HIGHLIGHTS = ["down", "warn", "unusual", "pause"] as const satisfies Status[];
-export type Item = { uid: string; section: Section; place: string; id: number; label: string; type: string; end?: string; /** DNS sensors only: the name being looked up. */ host?: string; /** Network Map only: the location of each end, or "" when none was chosen. */ sites?: [string, string] };
+export type Item = { uid: string; section: Section; place: string; /** Only where the place is a location: the server it runs on. */ server?: string; id: number; label: string; type: string; end?: string; /** DNS sensors only: the name being looked up. */ host?: string; /** Network Map only: the location of each end, or "" when none was chosen. */ sites?: [string, string] };
 export type SensorType = { key: string; label: string };
 /** `page` is the dashboard's address: /<page>.html */
 export type Settings = { page: string; title: string; subtitle: string; refresh: string; banner: boolean; sound: boolean; warnings: boolean; hold: string; /** Status tiles: the whole PRTG server, and this dashboard only. */ showAll: boolean; showSummary: boolean; /** Sections the admin made, and built-in ones renamed or removed. */ sections?: OwnSection[]; /** Where the admin put the points of the maps. A map without this arranges itself. */ spots?: Spots; /** Where the admin put the tiles. Without this the dashboard arranges itself. */ tiles?: Tiles };
@@ -20,7 +20,7 @@ export type Dash = Settings & { id: string; items: Item[]; types: SensorType[] }
 export type Totals = Record<Status, number>;
 
 /** What the server knows about one sensor. `since` is in Unix seconds, 0 or missing if unknown. */
-export type Reading = { id: number; status: Status; value: string; message: string; name: string; device: string; type: string; since?: number };
+export type Reading = { id: number; status: Status; value: string; message: string; name: string; device: string; type: string; /** The ID of its device. Admin page only. */ parent?: number; since?: number };
 export type Shown = { status: Status; min: number | null; msg: string; value: string };
 type Readings = Record<string, Reading>;
 
@@ -107,6 +107,16 @@ const Ctx = createContext<Store | null>(null);
 export const useStore = () => useContext(Ctx)!;
 const never = () => { throw new Error("only on the admin page"); };
 const BLANK: Settings = { ...DASH_DEFAULTS, page: "", title: "", subtitle: "" };
+
+/** Every sensor PRTG has on one device, by name. */
+export const onDevice = (found: Readings, device: number) => Object.values(found).filter((r) => device > 0 && r.parent === device).sort((a, b) => a.name.localeCompare(b.name, "en", { numeric: true }));
+/** The dashboard's type that fits a PRTG sensor best: one named in PRTG's own type, then in the sensor's name. */
+export function typeFor(r: Reading, types: SensorType[]): string {
+  const words = (s: string) => ` ${s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim()} `;
+  const named = (s: string, l: SensorType[]) => l.find((t) => words(t.label).trim() && words(s).includes(words(t.label)));
+  /* A DNS type also puts the sensor in the DNS section, so a service that is only called DNS doesn't count. */
+  return (named(r.type, types) ?? named(r.name, types.filter((t) => t.key !== "dns")) ?? types.find((t) => t.key === "generic") ?? types.find((t) => t.key !== "dns"))?.key ?? "generic";
+}
 
 /* ---- Dashboards ---- */
 
@@ -237,9 +247,9 @@ export function AdminStore({ currentId, onSignedOut, children }: { currentId: st
 }
 
 export function groupBy(items: Item[]) {
-  const m = new Map<string, Item[]>();
-  items.forEach((i) => m.set(i.place, [...(m.get(i.place) ?? []), i]));
-  return [...m.entries()].map(([place, list]) => ({ place, list }));
+  const m = new Map<string, Item[]>(), key = (i: Item) => `${i.place}\n${i.server ?? ""}`;
+  items.forEach((i) => m.set(key(i), [...(m.get(key(i)) ?? []), i]));
+  return [...m.values()].map((list) => ({ place: list[0].place, list }));
 }
 
 /* Places come in three kinds. Locations are shared by every section that has them,
@@ -257,9 +267,16 @@ export function radios(list: Item[]): { a?: Item; b?: Item } {
 /** A circuit is "Site – Provider", or "– Provider" when it has no location. */
 export const circuitName = (site: string, provider: string) => (provider ? `${site} – ${provider}`.trim() : site);
 export function splitCircuit(place: string): [string, string] { if (place.startsWith("– ")) return ["", place.slice(2)]; const at = place.indexOf(" – "); return at < 0 ? [place, ""] : [place.slice(0, at), place.slice(at + 3)]; }
-/** A sensor's place as people read it, or "" without one. */
-export const placeText = (i: Item) => i.place.replace(/^– /, "");
+/** A sensor's server and place as people read them, or "" without either. */
+export const placeText = (i: Item) => [i.server, i.place.replace(/^– /, "")].filter(Boolean).join(", ");
 export const placeOptional = (s: Section) => kindOf(s) === "location";
+/** Sections whose sensors can name a server as well as a location. */
+export const takesServer = (s: Section) => kindOf(s) === "location" && s !== "wan";
+/** Turns a location that is really a server into one, or null when something needs it as a location. */
+export function makeServer(items: Item[], name: string): Item[] | null {
+  if (items.some((i) => i.sites?.includes(name) || (locationsIn(i).includes(name) && (!takesServer(i.section) || i.server)))) return null;
+  return items.map((i) => (locationsIn(i).includes(name) ? { ...i, place: "", server: name } : i));
+}
 /** A point that gets a new name stays where the admin put it. */
 function moveSpots(spots: Spots, before: Item[], after: Item[]): Spots {
   const ends = (i: Item) => (i.section === "mw" ? [i.label] : linkEnds(i.place)), now = new Map(after.map((i) => [i.uid, i])), next: Spots = { ...spots };

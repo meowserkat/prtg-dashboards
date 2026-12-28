@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { RiAddLine, RiAlertFill, RiArrowDownSLine, RiArrowUpDownLine, RiDashboardLine, RiDeleteBinLine, RiHistoryLine, RiLayoutGridLine, RiLogoutBoxRLine, RiPencilLine, RiServerLine, RiShieldKeyholeLine } from "@remixicon/react";
 import { Button } from "@/components/base/buttons/button";
+import { Checkbox } from "@/components/base/checkbox/checkbox";
 import { Input } from "@/components/base/input/input";
 import { Modal, ModalBody, ModalFooter, ModalHeader } from "@/components/base/modal/modal";
 import { SearchField } from "@/components/base/search-field/search-field";
@@ -15,7 +16,7 @@ import { Layout } from "./Layout";
 import { SectionHighlights, Sections } from "./Sections";
 import { Transfer } from "./Transfer";
 import changes from "./changelog.json";
-import { AdminStore, circuitName, sectionsOf, kindOf, locationsIn, placeOptional, placesOf, placeText, removePlace, renamePlace, splitCircuit, type PlaceKind, groupBy, linkEnds, nextPage, pageProblem, radios, useStore, type Dash, type Item, type Section, type Settings } from "./store";
+import { AdminStore, circuitName, sectionsOf, kindOf, locationsIn, placeOptional, placesOf, placeText, removePlace, renamePlace, splitCircuit, type PlaceKind, groupBy, linkEnds, makeServer, nextPage, onDevice, pageProblem, radios, takesServer, typeFor, useStore, type Dash, type Item, type Section, type Settings } from "./store";
 
 const APP_TABS = [["dashboards", "All Dashboards", RiLayoutGridLine], ["transfer", "Export and Import", RiArrowUpDownLine], ["connection", "PRTG Server", RiServerLine], ["https", "Web Access", RiShieldKeyholeLine], ["versions", "Versions", RiHistoryLine]] as const;
 const DASH_TABS = [["title", "General"], ["tiles", "Display"], ["layout", "Tile Layout"], ["sections", "Sections"], ["sensors", "Sensors"], ["places", "Locations"], ["links", "Microwave Links"], ["circuits", "Internet Circuits"], ["map", "Network Map"], ["types", "Types"], ["alerts", "Alerts"]] as const;
@@ -270,15 +271,15 @@ const date = (s: number) => new Date(s * 1000).toLocaleDateString("en-US", { mon
 
 function Sensors() {
   const { items, setItems, types, read, settings } = useStore();
-  const [q, setQ] = useState(""), [sec, setSec] = useState("all"), [edit, setEdit] = useState<Item | null>(null), [limit, setLimit] = useState(25), [dupes, setDupes] = useState(false);
+  const [q, setQ] = useState(""), [sec, setSec] = useState("all"), [edit, setEdit] = useState<Item | null>(null), [limit, setLimit] = useState(25), [dupes, setDupes] = useState(false), [device, setDevice] = useState(false);
   /* Same ID used twice in one section is usually a typing slip. */
   const twice = useMemo(() => { const c = new Map<string, number>(); items.filter((i) => i.section !== "net" /* one sensor can watch several links */).forEach((i) => c.set(i.section + i.id, (c.get(i.section + i.id) ?? 0) + 1)); return new Set(items.filter((i) => (c.get(i.section + i.id) ?? 0) > 1).map((i) => i.uid)); }, [items]);
-  const list = items.filter((i) => (sec === "all" || i.section === sec) && (!dupes || twice.has(i.uid)) && `${i.label} ${i.place} ${i.id}`.toLowerCase().includes(q.toLowerCase()));
+  const list = items.filter((i) => (sec === "all" || i.section === sec) && (!dupes || twice.has(i.uid)) && `${i.label} ${placeText(i)} ${i.id}`.toLowerCase().includes(q.toLowerCase()));
   const blank: Item = { uid: "", section: sec === "all" || sec === "net" || sec === "mw" ? "device" : (sec as Section), place: "", id: 0, label: "", type: "switch" };
   const remove = (i: Item) => { const before = items; setItems(items.filter((x) => x.uid !== i.uid)); toast(`Removed ${i.label}`, { actions: [{ label: "Undo", onClick: () => setItems(before) }] }); };
   return (
     <>
-      <Head title="Sensors" text="Every sensor on this dashboard. Find an ID in PRTG by opening the sensor and copying the number after id= in the address." action={<Button leadingIcon={RiAddLine} onClick={() => setEdit(blank)}>Add sensor</Button>} />
+      <Head title="Sensors" text="Every sensor on this dashboard. Find an ID in PRTG by opening the sensor and copying the number after id= in the address." action={<div className="flex flex-wrap gap-2"><Button variant="secondary" onClick={() => setDevice(true)}>Add from device</Button><Button leadingIcon={RiAddLine} onClick={() => setEdit(blank)}>Add sensor</Button></div>} />
       {twice.size > 0 && (
         <div className="mb-4 flex flex-wrap items-center gap-3 rounded-xl bg-background-secondary-default px-4 py-3 text-body-regular">
           <RiAlertFill className="size-5 shrink-0" style={{ color: "var(--st-warn)" }} aria-hidden /><span className="flex-1 basis-60">{twice.size} entries share a sensor ID with another entry in the same section. Check that each is meant to.</span>
@@ -310,7 +311,56 @@ function Sensors() {
       {list.length > limit && <Button className="mt-3" variant="secondary" onClick={() => setLimit(limit + 50)}>Show more</Button>}
       {edit?.section === "net" && <NetLinkForm place={edit.place} onClose={() => setEdit(null)} />}
       {edit && edit.section !== "net" && <SensorForm item={edit} onClose={() => setEdit(null)} />}
+      {device && <DeviceForm section={blank.section} onClose={() => setDevice(false)} />}
     </>
+  );
+}
+
+/** Adds several sensors of one PRTG device at once. */
+function DeviceForm({ section, onClose }: { section: Section; onClose: () => void }) {
+  const { items, setItems, types, dashboards, admin, settings } = useStore();
+  /* A link takes one radio per end and a circuit needs its provider, so those keep their own forms. */
+  const sections = sectionsOf(settings).filter((s) => !s.off && !["mw", "net", "wan"].includes(s.key));
+  const [id, setId] = useState(""), [sec, setSec] = useState(sections.find((s) => s.key === section)?.key ?? sections[0]?.key ?? ""), [picked, setPicked] = useState(""), [fresh, setFresh] = useState(""), [typed, setTyped] = useState<string | null>(null), [ticked, setTicked] = useState<number[]>([]);
+  const found = admin!.found, list = found ? onDevice(found, Number(id)) : [], name = list[0]?.device ?? "", sensor = found?.[id];
+  const have = new Set(items.filter((i) => i.section === sec).map((i) => i.id)), open = list.filter((r) => !have.has(r.id)), chosen = open.filter((r) => ticked.includes(r.id));
+  const located = takesServer(sec), all = dashboards.flatMap((x) => x.items);
+  /* A device that is on a dashboard already keeps the name it has there. */
+  const server = typed ?? (all.find((i) => i.server && list.some((r) => r.id === i.id))?.server || [...name].slice(0, 120).join("")), location = picked === "+" ? fresh.trim() : picked;
+  const ok = chosen.length > 0 && !!sec && (located ? picked !== "+" || !!location : !!server.trim());
+  const about = !found ? "No readings from PRTG yet." : !id ? "In PRTG, open the device and copy the number after id= in the address."
+    : list.length ? `In PRTG: ${name}, ${list.length} ${list.length === 1 ? "sensor" : "sensors"}.`
+    : sensor ? `That is a sensor.${sensor.parent ? ` Its device, ${sensor.device}, has the ID ${sensor.parent}.` : ""}`
+    : Object.values(found).some((r) => r.parent) ? "PRTG has no sensors on a device with this ID." : "PRTG didn’t say which device its sensors are on.";
+  const save = (e: FormEvent) => {
+    e.preventDefault(); if (!ok) return;
+    setItems([...items, ...chosen.map((r): Item => ({ uid: uid(), section: sec, ...(located ? { place: location, server: server.trim() || undefined } : { place: server.trim() }), id: r.id, label: [...r.name].slice(0, 120).join("").trim() || `Sensor ${r.id}`, type: sec === "dns" ? "dns" : typeFor(r, types) }))]);
+    toast.success(chosen.length === 1 ? "1 sensor added" : `${chosen.length} sensors added`); onClose();
+  };
+  return (
+    <Modal isOpen isDismissable={false} onOpenChange={(o: boolean) => !o && onClose()} size="md">
+      <form onSubmit={save} className="contents">
+        <ModalHeader title="Add from device" />
+        <ModalBody>
+          <div className="grid gap-4 pb-1 sm:grid-cols-2">
+            <Input id="dev-id" label="Device ID" isRequired inputMode="numeric" className="sm:col-span-2" value={id} onChange={(v: string) => { setId(v.replace(/\D/g, "")); setTicked([]); setTyped(null); }} hint={about} />
+            {list.length > 0 && <>
+              <Pick label="Section" value={sec} onChange={setSec} options={sections.map((s) => [s.key, s.label])} />
+              <Input id="dev-server" label="Server name" isRequired={!located} value={server} onChange={setTyped} />
+              {located && <Pick label="Location" value={picked || "-"} onChange={(v) => setPicked(v === "-" ? "" : v)} options={[["-", "No location"], ...placesOf(all, "location").map((p) => [p, p] as [string, string]), ["+", "New location…"]]} />}
+              {located && picked === "+" && <Input id="dev-place" label="New location" isRequired value={fresh} onChange={setFresh} />}
+              <div role="group" aria-label="Sensors on this device" className="sm:col-span-2">
+                <Checkbox isDisabled={!open.length} isSelected={open.length > 0 && chosen.length === open.length} isIndeterminate={chosen.length > 0 && chosen.length < open.length} onChange={(v) => setTicked(v ? open.map((r) => r.id) : [])}>All sensors</Checkbox>
+                <ul className="m-0 mt-2 list-none p-0">
+                  {list.map((r) => <li key={r.id} className="border-t border-separator-border py-2"><Checkbox isDisabled={have.has(r.id)} isSelected={have.has(r.id) || ticked.includes(r.id)} onChange={(v) => setTicked(v ? [...ticked, r.id] : ticked.filter((x) => x !== r.id))}>{r.name}<span className="text-body-regular text-text-secondary tnum">, {have.has(r.id) ? "already in this section" : `ID ${r.id}`}</span></Checkbox></li>)}
+                </ul>
+              </div>
+            </>}
+          </div>
+        </ModalBody>
+        <ModalFooter><Button variant="secondary" onClick={onClose}>Cancel</Button><Button type="submit" disabled={!ok}>{chosen.length > 1 ? `Add ${chosen.length} sensors` : "Add sensor"}</Button></ModalFooter>
+      </form>
+    </Modal>
   );
 }
 
@@ -335,7 +385,7 @@ export function SensorForm({ item, onClose }: { item: Item; onClose: () => void 
   const ok = d.label.trim() && Number(id) > 0 && (place || blank) && (!wan || provider.trim());
   const save = (e: FormEvent) => {
     e.preventDefault(); if (!ok) return;
-    const next = { ...d, uid: d.uid || uid(), id: Number(id), label: d.label.trim(), place, end: d.section !== "mw" ? undefined : place === own ? item.end : free.get(place) };
+    const next = { ...d, uid: d.uid || uid(), id: Number(id), label: d.label.trim(), place, server: (takesServer(d.section) && d.server?.trim()) || undefined, end: d.section !== "mw" ? undefined : place === own ? item.end : free.get(place) };
     setItems(d.uid ? items.map((i) => (i.uid === d.uid ? next : i)) : [...items, next]); onClose();
   };
   /* No backdrop dismissal: picking from a menu that overhangs the dialog could close it and lose the entry. */
@@ -352,6 +402,7 @@ export function SensorForm({ item, onClose }: { item: Item; onClose: () => void 
             {d.type === "dns" && <Input id="s-host" label="DNS name it looks up" placeholder="www.example.com" value={d.host ?? ""} onChange={(v: string) => setD({ ...d, host: v.trim() })} hint="Shown in the DNS Resolution section." />}
             <Pick label={label} value={blank ? "-" : picked} onChange={(v) => { setAt({ ...at, [kind]: v === "-" ? "" : v }); const site = kind === "link" && v !== own && linkEnds(v)[free.get(v) === "B" ? 1 : 0]; if (site) setD({ ...d, label: site }); }} options={[...(kind === "location" ? [["-", "No location"] as [string, string]] : []), ...places.map((p) => [p, p] as [string, string]), ...(kind === "link" ? [] : [["+", `New ${label.toLowerCase()}…`] as [string, string]])]} />
             {picked === "+" && <Input id="s-place" label={`New ${label.toLowerCase()}`} value={fresh} onChange={setFresh} />}
+            {takesServer(d.section) && <Input id="s-server" label="Server name" value={d.server ?? ""} onChange={(v: string) => setD({ ...d, server: v })} hint="Optional, for a sensor on a server." />}
             {wan && <Input id="s-isp" label="Provider" isRequired placeholder="Provider A Fiber" value={provider} onChange={setProvider} />}
             {kind === "link" && <p className="m-0 text-body-2-regular text-text-secondary sm:col-span-2">Only links with a radio missing are listed, and the name is the site at that end. To make a new link, open Microwave Links in this dashboard’s menu, then choose Add link.</p>}
           </div>
@@ -365,7 +416,7 @@ export function SensorForm({ item, onClose }: { item: Item; onClose: () => void 
 const NEW: Item = { uid: "", section: "device", place: "", id: 0, label: "", type: "switch" };
 type View = Exclude<PlaceKind, "server"> | "circuit";
 const VIEWS: Record<View, { title: string; text: string }> = {
-  location: { title: "Locations", text: "The places on this dashboard. Every section shares them: rename a location once and it changes everywhere. Give two locations the same name to join them." },
+  location: { title: "Locations", text: "The places on this dashboard. Every section shares them: rename a location once and it changes everywhere. Give two locations the same name to join them. If one is really a server, choose Make it a server." },
   link: { title: "Microwave Links", text: "The radio links between two sites. A link is Up only when the radios at both ends are Up." },
   circuit: { title: "Internet Circuits", text: "The internet connections on this dashboard. Each is a location and a provider, with its traffic and ping sensors." },
 };
@@ -406,6 +457,7 @@ function Places({ view }: { view: View }) {
             ) : (
               <>
                 <span className="min-w-0 flex-1 basis-40"><span className="block truncate text-body-medium">{place.replace(/^– /, "")}</span><span className="block truncate text-body-2-regular text-text-secondary">{view === "link" ? list.map((i) => `${i.label} ${i.id}`).join(", ") : usedIn(list)}</span></span>
+                {view === "location" && makeServer(items, place) && <Button size="small" variant="secondary" aria-label={`Make ${place} a server`} onClick={() => { const before = items; setItems(makeServer(items, place)!); toast(`${place} is a server now`, { actions: [{ label: "Undo", onClick: () => setItems(before) }] }); }}>Make it a server</Button>}
                 <Button size="small" variant="secondary" onClick={() => { setEdit(place); setName(place); }}>Rename</Button>
                 <Button size="small" variant="secondary" iconOnly leadingIcon={RiDeleteBinLine} aria-label={`Remove ${place}`} onClick={() => setGone(place)} />
               </>

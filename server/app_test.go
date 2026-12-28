@@ -642,6 +642,22 @@ func TestTiles(t *testing.T) {
 	}
 }
 
+func TestServerNames(t *testing.T) {
+	for section, fine := range map[string]bool{"device": true, "wan": false, "dc": false, "mw": false} {
+		d, err := starting()
+		if err != nil {
+			t.Fatal(err)
+		}
+		d.Items = []Item{{UID: "a", Section: section, Place: "Place", Server: " App Server ", Label: "Name", ID: 1}}
+		if err := checkDashboards([]Dashboard{d}); (err == nil) != fine {
+			t.Errorf("%s: %v", section, err)
+		}
+		if fine {
+			want(t, "tidied", d.Items[0].Server, "App Server")
+		}
+	}
+}
+
 func TestOwnSections(t *testing.T) {
 	try := func(section string, own ...Section) error {
 		d, err := starting()

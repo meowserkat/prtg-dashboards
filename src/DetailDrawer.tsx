@@ -17,7 +17,7 @@ export function DetailDrawer({ item, onClose }: { item: Item | null; onClose: ()
   const r = read(cur);
   const line = past.list.find((s) => s.name === channel) ?? past.list[0];
   const label = line ? line.name + (line.unit ? `, ${line.unit}` : "") : "";
-  const peers = items.filter((i) => cur.place && i.section === cur.section && i.place === cur.place);
+  const peers = items.filter((i) => placeText(cur) && i.section === cur.section && placeText(i) === placeText(cur));
   const facts: [string, string][] = [["Last value", r.value], ...(cur.type === "dns" ? [["DNS name", cur.host || "Not set"], ["Resolving", r.status === "up" ? "Yes" : "No"]] as [string, string][] : []), ["Message", r.msg], ...(r.status !== "up" && r.min !== null ? [["In this state for", ago(r.min)]] as [string, string][] : []), ["Type", types.find((t) => t.key === cur.type)?.label ?? cur.type], ["Sensor ID", String(cur.id)]];
   return (
     <Drawer isOpen={!!item} onOpenChange={(o: boolean) => !o && onClose()} size="md" placement="end">

@@ -56,7 +56,7 @@ function Board({ link, now, theme }: { link: Link; now: number; theme: ReactNode
 
 function Banner({ alerts, onDismiss }: { alerts: Alert[]; onDismiss: () => void }) {
   const [{ item, r, over }] = alerts, rest = alerts.length - 1;
-  const what = item.type === "dns" ? `${item.host || `DNS on ${item.place}`} ` : `${placeText(item)} ${item.label} `.trimStart();
+  const what = item.type === "dns" ? `${item.host || `DNS on ${placeText(item)}`} ` : [item.place.replace(/^– /, ""), item.server, item.label, ""].filter((x, n) => x || n === 3).join(" ");
   const state = over ? (item.type === "dns" ? "is resolving again" : "is back up") : r.status === "down" ? (item.type === "dns" ? "is not resolving" : "is down") : r.status === "warn" ? "has a warning" : "is unusual";
   return (
     <div role="alert" className="outage mx-3 mt-2 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl px-5 py-3" data-over={over || undefined}>

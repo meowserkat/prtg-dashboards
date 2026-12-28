@@ -33,7 +33,7 @@ class H(http.server.BaseHTTPRequestHandler):
             rows = []
             for id in sorted(by.keys() | set(extra)):
                 i = by.get(id); st, m, _ = S.get(id, (3, 'OK', 0))
-                rows.append({'objid': id, 'sensor': (i['label'] if i else f'Ping {id}'), 'device': (i['place'] if i else 'Other device'), 'type': 'Ping', 'status_raw': st, 'lastvalue': value(i, id) if st != 5 else 'No data', 'message_raw': m, 'downtimesince_raw': time.time() - since[id] if st == 5 else ''})
+                rows.append({'objid': id, 'parentid': 2001 if i else id // 10, 'sensor': (i['label'] if i else f'Ping {id}'), 'device': (i['place'] if i else 'Other device'), 'type': 'Ping', 'status_raw': st, 'lastvalue': value(i, id) if st != 5 else 'No data', 'message_raw': m, 'downtimesince_raw': time.time() - since[id] if st == 5 else ''})
             a = int(q.get('start', 0)); return s.out(200, json.dumps({'treesize': len(rows), 'sensors': rows[a:a + int(q['count'])]}).encode())
         if u.path == '/api/historicdata.json':
             hist += 1; i = by.get(int(q['id'])); start = time.time() // 1800 * 1800 - 47 * 1800; rows = []
