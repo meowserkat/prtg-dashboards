@@ -9,8 +9,8 @@ Updated 2026-12-27 for version 0.0.26. [README.md](README.md) covers building an
 
 ## Current status
 
-- **0.0.26 is the current version.** It fixes what a full audit found; see the changelog.
-- 0.0.24 and then 0.0.25 were installed on a real Windows computer with a live PRTG server, and work as expected. 0.0.26 has not been installed there yet.
+- **0.0.26 is the current version**, and is on `main` (merge commit `de0d9b3`). It fixes what a full audit found; see the changelog.
+- 0.0.24, 0.0.25 and then 0.0.26 were installed on a real Windows computer with a live PRTG server, and work as expected.
 - 0.0.26 was built and tested on Windows: all 179 browser checks pass, and every Go test except `TestClaimFolder`, which sets a folder's owner and was refused without administrator rights. It has not been run as administrator. `test/run.sh` runs on Windows as it is, but has not been run on Linux since it was changed for that.
 - **Not confirmed:** the Wine installer checks since 0.0.25, a real change of IP address, building it on Linux after the build scripts changed, and installing on a computer in a domain with a "Log on as a service" policy.
 - There is no GitHub Actions workflow and no GitHub release for this project. Installers are built with `build.sh` and are not in the repository.
